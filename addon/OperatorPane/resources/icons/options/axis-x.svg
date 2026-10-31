@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24"><!-- Operator Pane option icon. currentColor and ACCENT are set from the theme at load time. -->
+  <path d="M8 16 L21 16" fill="none" stroke="ACCENT" stroke-width="2" stroke-linecap="round"/>
+  <path d="M18.5 13.8 L21 16 L18.5 18.2" fill="none" stroke="ACCENT" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
+  <text x="19" y="22.5" font-family="Helvetica" font-size="7" font-weight="bold" fill="currentColor">X</text>
+  <path d="M8 16 L15.5 9.5" fill="none" stroke="currentColor" stroke-width="1.1" stroke-linecap="round"/>
+  <path d="M8 16 L8 3" fill="none" stroke="currentColor" stroke-width="1.1" stroke-linecap="round"/>
+</svg>
