@@ -19,7 +19,7 @@ set -euo pipefail
 
 DEV="$(cd "$(dirname "$0")" && pwd)"
 PROJECT="$(dirname "$DEV")"
-APP="${FREECAD_APP:-$(dirname "$PROJECT")/FreeCAD Install/FreeCAD.app}"
+APP="${FREECAD_APP:-/Applications/FreeCAD 26.3.app}"
 FREECAD="$APP/Contents/MacOS/FreeCAD"
 PY="$APP/Contents/Resources/bin/python"
 ADDON="$PROJECT/addon/OperatorPane"
@@ -50,8 +50,8 @@ TEMP="${TMPDIR:-/tmp}/freecad-operator-pane-$MODE"
 
 seed_skin_profile() {
     local cfg data
-    cfg="$(ls -t "$HOME"/Library/Preferences/FreeCAD/v1-1/user.cfg \
-                 "$HOME"/Library/Preferences/FreeCAD/*/user.cfg 2>/dev/null | head -1 || true)"
+    cfg="$(ls "$HOME"/Library/Preferences/FreeCAD/v*-*/user.cfg 2>/dev/null \
+           | sort -V | tail -1 || true)"  # the newest version's
     if [ -z "$cfg" ]; then
         echo "warning: no personal user.cfg found under ~/Library/Preferences/FreeCAD" >&2
         return

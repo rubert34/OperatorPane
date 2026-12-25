@@ -100,9 +100,8 @@ dev/launch.sh --suite
 ```
 
 The launcher runs FreeCAD with an isolated profile, so it never touches
-your normal FreeCAD settings. It expects `FreeCAD.app` in
-`FreeCAD Install/` next to this folder; set `FREECAD_APP` to use another
-one. See the comments at the top of `dev/launch.sh` for the other options,
+your normal FreeCAD settings. It expects
+`/Applications/FreeCAD 26.3.app`; set `FREECAD_APP` to use another one. See the comments at the top of `dev/launch.sh` for the other options,
 and [docs/environment.md](docs/environment.md) for the FreeCAD internals
 the code depends on.
 
