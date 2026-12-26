@@ -3,7 +3,8 @@
 open -> transaction -> (create feature) -> form in host -> live preview (debounced
 recompute) -> OK commits / Cancel aborts (the document is restored by FreeCAD's undo
 machinery) -> host hidden. Survives deletion of its object or document, and an undo or
-redo made while it is open. While another document is in front the pane steps aside; the
+redo made while it is open. What is changed outside the pane meanwhile (in the Property
+editor, by an expression or a macro) shows in the form: see feature_changed(). While another document is in front the pane steps aside; the
 operation stays open and the pane comes back with its document (FreeCAD keeps a transaction
 and a task dialog per document).
 
@@ -27,7 +28,7 @@ import FreeCAD
 import FreeCADGui as Gui
 from PySide import QtCore
 
-from .selection import SelectionBroker
+from .selection import SelectionBroker, picks_from_link
 
 PREVIEW_DELAY_MS = 150
 
@@ -49,6 +50,8 @@ class OperatorSession(QtCore.QObject):
         self._complete = False   # the adapter found the inputs complete
         self._dirty = False      # properties changed since the last preview
         self._computing = False  # inside doc.recompute(), see _later()
+        self._known = {}         # the values the form shows, see _follow_feature()
+        self._follow_pending = False
         self._tid = 0
         self._in_front = True    # our document is the active one
         self._paused_slot = None  # the field that was picking when it stopped being so
@@ -80,6 +83,7 @@ class OperatorSession(QtCore.QObject):
         if not opened:
             self.form.deleteLater()
             return self._fail("the pane is not available", None)
+        self._note()
         self._observer = _DocumentWatch(self)
         FreeCAD.addDocumentObserver(self._observer)
         self.recompute()
@@ -129,15 +133,54 @@ class OperatorSession(QtCore.QObject):
         if self._finished:
             return
         setattr(self.obj, name, value)
-        self.changed()
+        self._note([name])
+        self._touched()
 
     def changed(self):
         """The adapter changed the feature itself: validate, schedule preview."""
         if self._finished:
             return
+        self._note()
+        self._touched()
+
+    def _touched(self):
         self._dirty = True
         self.validate()
         self._preview_timer.start(PREVIEW_DELAY_MS)
+
+    # ------------------------------------------------------------------ changes from outside
+    def _note(self, names=None):
+        """The form shows the feature's current values (of these properties, or of all)."""
+        for name in self.adapter.tracked(self) if names is None else names:
+            self._known[name] = _comparable(getattr(self.obj, name))
+
+    def feature_changed(self):
+        """Some property of the feature was set, by the pane or not: look once it is over."""
+        if not self._follow_pending:
+            self._follow_pending = True
+            QtCore.QTimer.singleShot(0, self._follow_feature)
+
+    def _feature_exists(self):
+        try:
+            return self.obj.isAttachedToDocument()
+        except Exception:  # its document is closed
+            return False
+
+    def _follow_feature(self):
+        """Show what was changed outside the pane: in the Property editor, by an
+        expression, by a macro."""
+        if self._finished:
+            return
+        if self._later(self._follow_feature):
+            return
+        self._follow_pending = False
+        if not self._feature_exists():
+            return  # deleted since: about to be abandoned
+        names = {name for name in self.adapter.tracked(self)
+                 if self._known.get(name) != _comparable(getattr(self.obj, name))}
+        if names:
+            self.adapter.reload(self, names)
+            self.changed()
 
     def validate(self):
         """OK is offered while the inputs are complete and, once previewed, the feature
@@ -262,13 +305,28 @@ class OperatorSession(QtCore.QObject):
         runtime._session_finished(self)
 
 
+def _comparable(value):
+    """A property's value in a form that `==` compares (links and vectors do not)."""
+    if isinstance(value, FreeCAD.Units.Quantity):
+        return value.Value
+    if isinstance(value, FreeCAD.Vector):
+        return tuple(value)
+    if isinstance(value, (tuple, list, FreeCAD.DocumentObject)):
+        return [(obj.Name, sub) for obj, sub in picks_from_link(value)]
+    return value
+
+
 class _DocumentWatch:
-    """App document observer: end the session if its document or object disappears, or if
-    the document is undone or redone under it (the form would no longer match); tell it
-    when another document comes to the front."""
+    """App document observer: tell the session when its feature changes and when another
+    document comes to the front; end it if its document or object disappears, or if the
+    document is undone or redone under it (the form would no longer match)."""
 
     def __init__(self, session):
         self._session = session
+
+    def slotChangedObject(self, obj, _name):
+        if obj == self._session.obj and self._session.active:
+            self._session.feature_changed()
 
     def slotActivateDocument(self, _doc):
         QtCore.QTimer.singleShot(0, self._session.follow_document)

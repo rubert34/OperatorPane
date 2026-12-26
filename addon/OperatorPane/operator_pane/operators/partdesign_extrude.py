@@ -79,19 +79,13 @@ class ExtrudeAdapter(pd.SketchBasedAdapter):
         self.sides = [self._build_side(form, _Side(suffix)) for suffix in ("", "2")]
 
         group = self.direction_group = form.add_group("Direction")
-        axis = feature.ReferenceAxis
-        if feature.UseCustomVector:
-            self.direction_mode = "custom"
-        elif axis is None or list(axis[1]) == [SKETCH_NORMAL]:
-            self.direction_mode = "normal"
-        else:
-            self.direction_mode = "reference"
+        self.direction_mode = self._direction_mode()
         self.direction = ChoiceButtons("DirectionMode", DIRECTIONS, self.direction_mode,
                                        self._direction_changed, icons=DIRECTION_ICONS)
         group.add_line(("Along", self.direction.widget))
         self.axis_slot = broker.add_slot("ReferenceAxis", self.axis_filter())
         if self.direction_mode == "reference":
-            self.axis_slot.set_link(axis)
+            self.axis_slot.set_link(feature.ReferenceAxis)
         self.axis_slot.on_pick = self._axis_picked
         self.axis = ReferenceSelector(self.axis_slot)
         group.add_line(("Edge", self.axis))
@@ -133,8 +127,31 @@ class ExtrudeAdapter(pd.SketchBasedAdapter):
         side.group.add_line(("Up to", side.shape))
         return side
 
+    def _direction_mode(self):
+        """Which of the DIRECTIONS the feature uses."""
+        axis = self.feature.ReferenceAxis
+        if self.feature.UseCustomVector:
+            return "custom"
+        return "normal" if axis is None or list(axis[1]) == [SKETCH_NORMAL] else "reference"
+
     def needs_more(self):
         return super().needs_more() or self.direction_mode != "normal"
+
+    # ------------------------------------------------------------------ changes from outside
+    def tracked(self, session):
+        # FreeCAD computes the direction itself unless it is a custom vector.
+        computed = {"Direction"} if self.direction_mode != "custom" else set()
+        return super().tracked(session) - computed
+
+    def reloaded(self, names):
+        super().reloaded(names)
+        if names & {"UseCustomVector", "ReferenceAxis"}:
+            self.direction_mode = self._direction_mode()
+            self.direction.set_value(self.direction_mode)
+            self.axis_slot.set_link(self.feature.ReferenceAxis if self.direction_mode == "reference"
+                                    else None)
+            self.vector.set_value(self.feature.Direction)
+        self._update_form()
 
     # ------------------------------------------------------------------ form topology
     def _update_form(self):

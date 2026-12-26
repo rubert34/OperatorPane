@@ -49,6 +49,27 @@ class OperatorAdapter:
     def expand(self, session, expanded):
         """Show or hide the optional parameters (PROFILE.expandable: the More button)."""
 
+    fields = {}                   # property -> its field, once built
+    INDIRECT = {}                 # property -> the control that sets it
+
+    def tracked(self, session):
+        """The properties whose value the form shows."""
+        return set(self.fields) | {slot.name for slot in session.selection.slots} | set(self.INDIRECT)
+
+    def reload(self, session, names):
+        """These properties were changed outside the pane (the Property editor, an
+        expression, a macro): show their values. Must not write to the feature."""
+        for slot in session.selection.slots:
+            if slot.name in names:
+                slot.set_link(getattr(session.obj, slot.name))
+                if slot.picks and not slot.multiple:
+                    slot.disarm()  # what it was waiting for is there
+        for name in names:
+            show = getattr(self.fields.get(name), "set_value", None)
+            if show is not None:
+                show(getattr(session.obj, name))
+        session.relayout()
+
     def validate(self, session):
         """Show inline messages; return True if the inputs are complete."""
         return True

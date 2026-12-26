@@ -65,6 +65,9 @@ class FilletAdapter(pd.PartDesignAdapter):
         self.edges.setEnabled(not self.feature.UseAllEdges)
         self.session.relayout()
 
+    def reloaded(self, names):
+        self._update_form()
+
     def _all_changed(self, name, value):
         self.session.set_property(name, value)
         self._update_form()

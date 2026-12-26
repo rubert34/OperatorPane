@@ -127,7 +127,7 @@ if [ "$SUITE" = 1 ]; then
     # The tests run side by side, each with a profile and a temporary folder of its own.
     # The lifecycle phases follow one another: each starts from what the last one left.
     BASE_PROFILE="$PROFILE"; BASE_TEMP="$TEMP"; PIDS=()
-    TESTS=(spike_lifecycle box_operator pad_operator partdesign_operators)
+    TESTS=(spike_lifecycle box_operator pad_operator partdesign_operators outside_changes)
     for name in "${TESTS[@]}"; do
         (
             PROFILE="$BASE_PROFILE-suite-$name"; TEMP="$BASE_TEMP-suite-$name"

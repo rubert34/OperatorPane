@@ -11,7 +11,8 @@ The Property editor is not removed, only hidden by default:
 - **Operator pane alone** (default): everything a feature has is in its
   pane.
 - **Operator pane + Property editor**: **Operator Pane → Show Property
-  Editor** brings it back, and the choice is remembered.
+  Editor** brings it back, and the choice is remembered. An open pane
+  follows what is changed there.
 
 The layout follows the dense dialogs of high-end CAD systems. Several
 items share a line where that saves room, option buttons can be icons,
@@ -82,8 +83,6 @@ Pocket 31 %, Revolution 33 %, Fillet 19 %.
   context menu.
 - The pane does not put the feature in FreeCAD's edit mode, so Undo
   and Delete stay enabled while it is open.
-- A value changed in the Property editor while a pane is open reaches the
-  feature, but the pane keeps showing the old one until it is reopened.
 - One operation at a time. FreeCAD 26.3 keeps one task panel per
   document; while a pane is open in one document, the panes' commands
   are disabled in the others.

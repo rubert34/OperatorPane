@@ -13,7 +13,7 @@ First verified on FreeCAD 1.1.2 (Mac, 2026-10-14; the lifecycle part also on its
 ## Running
 
 - `dev/Launch FreeCAD dev.command` (or `dev/launch.sh`) opens the dev install with an isolated profile (`dev/profiles/stock`), the addon (`addon/OperatorPane`) and GenSurf (loaded with `-M` from `FreeCAD GSD/GenSurf` next to this project, or from `FREECAD_GSD`). `--skin` uses a copy of the personal config; `--reset` wipes the profile.
-- `dev/Run spike tests.command` (or `dev/launch.sh --suite`) runs every in-GUI test in a fresh stock profile: lifecycle (three phases), Box, Pad, and Pocket / Revolution / Fillet.
+- `dev/Run spike tests.command` (or `dev/launch.sh --suite`) runs every in-GUI test in a fresh stock profile: lifecycle (three phases), Box, Pad, Pocket / Revolution / Fillet, and changes made outside an open pane.
   - The tests run side by side, each with its own profile and temporary folder: about 50 s in all.
   - During an unattended run the test windows ignore the real mouse (`Qt.WindowTransparentForInput`). A pointer passing over the 3D view would clear a hint that a test is about to read.
   - Results go to `dev/logs/summary.txt`, the JSON results and screenshots to `dev/logs/`. Each run overwrites the last.

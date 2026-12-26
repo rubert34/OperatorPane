@@ -211,6 +211,16 @@ class RevolutionAdapter(pd.SketchBasedAdapter):
         self.axis_slot.set_enabled(self.axis_mode == "reference")
         self.session.relayout()
 
+    def reloaded(self, names):
+        super().reloaded(names)
+        if names & {"Reversed", "ReferenceAxis"}:
+            self._user_reversed = True  # a choice made outside the pane stands too
+        if names & {"Profile", "ReferenceAxis"}:
+            self.axis_mode = self._axis_mode()
+            self.axis_choice.set_value(self.axis_mode)
+            self.axis_slot.set_link(self.feature.ReferenceAxis if self.axis_mode == "reference" else None)
+        self._update_form()
+
     def _choice_changed(self, name, value):
         self.session.set_property(name, value)
         self._update_form()

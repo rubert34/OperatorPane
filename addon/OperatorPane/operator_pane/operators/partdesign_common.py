@@ -147,7 +147,6 @@ class PartDesignAdapter(OperatorAdapter):
     FEATURE_NAME = None          # e.g. "Pad"
     WORD = "feature"             # how messages name it
     HANDLED_ELSEWHERE = {}       # operator-specific additions to HANDLED_ELSEWHERE
-    INDIRECT = {}                # property -> the control that sets it
     OPTION_CHECKS = OPTION_CHECKS  # (property, label) of the check boxes in Options
 
     # ------------------------------------------------------------------ creation
@@ -270,6 +269,15 @@ class PartDesignAdapter(OperatorAdapter):
             session.expand()
         session.selection.arm_next()  # a new feature without references starts by picking
 
+    def reload(self, session, names):
+        super().reload(session, names)
+        self.reloaded(names)
+        if self.needs_more():
+            session.expand()
+
+    def reloaded(self, names):
+        """The fields show the feature again: update what depends on them."""
+
     def selection_owner_changed(self, _slot):
         if self.session.active:
             # Picking happens on the base solid; FreeCAD's own dialogs switch the same way.
@@ -308,9 +316,8 @@ class PartDesignAdapter(OperatorAdapter):
     def coverage(self, session):
         """Editable properties of the feature that the pane neither edits nor knows to be
         handled elsewhere. Must be empty: the pane is to work without the Property editor."""
-        bound = set(self.fields) | {slot.name for slot in session.selection.slots} | set(self.INDIRECT)
         handled = set(HANDLED_ELSEWHERE) | set(self.HANDLED_ELSEWHERE)
-        return sorted(editable_properties(self.feature) - bound - handled)
+        return sorted(editable_properties(self.feature) - super().tracked(session) - handled)
 
 
 class SketchBasedAdapter(PartDesignAdapter):
@@ -387,6 +394,9 @@ class SketchBasedAdapter(PartDesignAdapter):
         self.start_group.set_item_visible(self.start_offset.widget, start != "Profile plane")
         self.start_group.set_item_visible(self.start, start == "Reference")
         self.start_slot.set_enabled(start == "Reference")
+
+    def reloaded(self, names):
+        self._update_start()
 
     def _start_changed(self, name, value):
         self.session.set_property(name, value)

@@ -367,6 +367,14 @@ class ChoiceField:
         """Select `value` as the user would (reports the change)."""
         self.widget.setCurrentIndex(self.widget.findData(value))
 
+    def set_value(self, value):
+        """Show a value that is already in the feature (not reported)."""
+        blocker = QtCore.QSignalBlocker(self.widget)
+        if self.widget.findData(value) < 0:
+            self.widget.addItem(str(value), value)
+        self.widget.setCurrentIndex(self.widget.findData(value))
+        del blocker
+
 
 class ChoiceButtons:
     """A few exclusive options on one line, all visible, one click to change (such
@@ -415,6 +423,12 @@ class ChoiceButtons:
         """Select `value` as the user would (reports the change)."""
         self._group.button(self._values.index(value)).setChecked(True)
 
+    def set_value(self, value):
+        """Show a value that is already in the feature (not reported)."""
+        blocker = QtCore.QSignalBlocker(self._group)
+        self.choose(value)
+        del blocker
+
     def button(self, value):
         return self._group.button(self._values.index(value))
 
@@ -432,6 +446,9 @@ class TextField:
 
     def value(self):
         return self.widget.text()
+
+    def set_value(self, text):
+        self.widget.setText(text)
 
 
 class NumberField:
@@ -451,6 +468,11 @@ class NumberField:
 
     def value(self):
         return self.widget.value()
+
+    def set_value(self, number):
+        blocker = QtCore.QSignalBlocker(self.widget)
+        self.widget.setValue(number)
+        del blocker
 
 
 class CheckField:
@@ -750,8 +772,7 @@ def field_for(session, name):
         slot = session.selection.add_slot(name, ReferenceFilter(
             "an object" if element is None else "an object or one of its elements",
             [("App::DocumentObject", element)], usable), multiple=kind in ("objects", "subs"))
-        slot.set_link(value if kind in ("sub", "subs") else
-                      ([(o, [""]) for o in value] if kind == "objects" else (value and (value, [""]))))
+        slot.set_link(value)
 
         def picked(changed):
             if kind == "object":

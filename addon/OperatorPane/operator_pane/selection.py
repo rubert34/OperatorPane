@@ -115,7 +115,7 @@ class SelectionSlot(QtCore.QObject):
         self.changed.emit()
 
     def set_link(self, link):
-        """Load from a LinkSub value (object, sub-elements) or a LinkSubList value."""
+        """Load from the value of a link property of any kind."""
         self.set_picks(picks_from_link(link))
 
     def link_sub(self):
@@ -173,11 +173,14 @@ class SelectionSlot(QtCore.QObject):
 
 
 def picks_from_link(link):
+    """[(object, sub-element)] of a link property's value: an object, (object,
+    sub-elements), or a list of either."""
     if not link:
         return []
     groups = link if isinstance(link, list) else [link]
     picks = []
-    for obj, subs in groups:
+    for group in groups:
+        obj, subs = group if isinstance(group, tuple) else (group, None)
         if obj is None:
             continue
         for sub in (subs or [""]):

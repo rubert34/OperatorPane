@@ -73,16 +73,20 @@ class TreeRecall(QtCore.QObject):
             return False
 
     def _object_of(self, tree, item):
+        label = item.text(0)
         if not item.isSelected() or len(tree.selectedItems()) != 1:
             tree.setCurrentItem(item)
         selection = Gui.Selection.getSelection("*")
         self.last["selection"] = [obj.Name for obj in selection]
-        if len(selection) == 1 and selection[0].Label == item.text(0):
+        if len(selection) == 1 and selection[0].Label == label:
             return selection[0]
-        top = item
-        while top.parent() is not None:
-            top = top.parent()
-        documents = [doc for doc in FreeCAD.listDocuments().values() if doc.Label == top.text(0)]
-        found = documents[0].getObjectsByLabel(item.text(0)) if len(documents) == 1 else []
+        # Keep every item on the way up: when Python drops its handle on a parent item,
+        # the handles on its children stop working.
+        chain = [item]
+        while (parent := chain[-1].parent()) is not None:
+            chain.append(parent)
+        document = chain[-1].text(0)
+        documents = [doc for doc in FreeCAD.listDocuments().values() if doc.Label == document]
+        found = documents[0].getObjectsByLabel(label) if len(documents) == 1 else []
         self.last["by_label"] = [obj.Name for obj in found]
         return found[0] if len(found) == 1 else None
