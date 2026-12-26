@@ -115,11 +115,12 @@ class _EditSelected:
 class _ShowProperties:
     def GetResources(self):
         return {"MenuText": "Show Property Editor",
-                "ToolTip": "Reveal the Property Editor (expert access)",
-                "Checkable": runtime.legacy().properties_revealed}
+                "ToolTip": "Keep the Property Editor beside the Operator Panes. They hold every "
+                           "property themselves, so it is hidden by default",
+                "Checkable": runtime.show_properties()}
 
     def Activated(self, checked):
-        runtime.legacy().set_properties_revealed(bool(checked))
+        runtime.set_show_properties(bool(checked))
 
     def IsActive(self):
         return runtime.legacy().active

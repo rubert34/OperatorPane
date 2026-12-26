@@ -232,7 +232,8 @@ def s_real_command_closed():
 
 
 def s_props_reveal():
-    runtime.legacy().set_properties_revealed(True)
+    check("properties: hidden unless asked for", not runtime.show_properties())
+    Gui.runCommand("OperatorPane_ShowProperties", 1)
 
 
 def s_props_reveal_check():
@@ -241,11 +242,31 @@ def s_props_reveal_check():
     check("properties: splitter sizes as before",
           lp.model_splitter().sizes() == state["F0"]["model_splitter_sizes"],
           [lp.model_splitter().sizes(), state["F0"]["model_splitter_sizes"]])
-    lp.set_properties_revealed(False)
+    Gui.activateWorkbench(BASE)
+
+
+def s_props_away():
+    Gui.activateWorkbench(LAB)
+
+
+def s_props_remembered_check():
+    check("properties: still shown after leaving the workbench and coming back",
+          runtime.legacy().active and not property_hidden())
+    Gui.runCommand("OperatorPane_ShowProperties", 0)
 
 
 def s_props_conceal_check():
     check("properties: concealed again", property_hidden())
+    Gui.activateWorkbench(BASE)
+
+
+def s_props_away_again():
+    Gui.activateWorkbench(LAB)
+
+
+def s_props_still_concealed_check():
+    check("properties: still hidden after leaving the workbench and coming back",
+          runtime.legacy().active and property_hidden())
 
 
 def s_classic():
@@ -307,7 +328,8 @@ MAIN_STEPS = [
     s_host_wide, s_host_wide_check, s_host_wide_closed,
     s_legacy_open, s_legacy_open_check, s_legacy_close, s_legacy_close_check,
     s_real_command, s_real_command_check, s_real_command_closed,
-    s_props_reveal, s_props_reveal_check, s_props_conceal_check,
+    s_props_reveal, s_props_reveal_check, s_props_away, s_props_remembered_check,
+    s_props_conceal_check, s_props_away_again, s_props_still_concealed_check,
     s_classic, s_classic_check, s_new_again_check,
     s_leave_lab, s_leave_lab_check,
     s_crash_enter, s_crash_simulate, s_crash_leave, s_crash_check,

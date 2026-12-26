@@ -42,6 +42,16 @@ def set_panel_mode(mode):
         _apply_layout()
 
 
+def show_properties():
+    """The user wants the Property editor beside the panes (off by default)."""
+    return params().GetBool("ShowPropertyEditor", False)
+
+
+def set_show_properties(shown):
+    params().SetBool("ShowPropertyEditor", bool(shown))
+    legacy().set_properties_revealed(shown)
+
+
 def state_dir():
     return os.path.join(FreeCAD.getUserAppDataDir(), "OperatorPane")
 
@@ -95,6 +105,7 @@ def workbench_deactivated():
 def _apply_layout():
     if panel_mode() == MODE_NEW:
         legacy().enter()
+        legacy().set_properties_revealed(show_properties())
     else:
         _cancel_host()
         legacy().exit()

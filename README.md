@@ -1,10 +1,17 @@
 # Operator Pane — compact operator dialogs for FreeCAD (prototype)
 
-An experiment in giving each FreeCAD command one compact, purpose-built
-**operator pane** in place of the Task panel + Property editor pair.
-Everything a feature has is in its pane, so the Property editor is not
-needed. The pane takes about a third of the area of FreeCAD 26.3's own
-task panel for the same feature.
+An experiment in streamlining how features are created and edited in
+FreeCAD: one pane instead of two, and a smaller one. Each command gets a
+compact, purpose-built **operator pane** in place of the Task panel +
+Property editor pair. It takes about a third of the area of FreeCAD
+26.3's own task panel for the same feature.
+
+The Property editor is not removed, only hidden by default:
+
+- **Operator pane alone** (default): everything a feature has is in its
+  pane.
+- **Operator pane + Property editor**: **Operator Pane → Show Property
+  Editor** brings it back, and the choice is remembered.
 
 The layout follows the dense dialogs of high-end CAD systems. Several
 items share a line where that saves room, option buttons can be icons,
@@ -75,6 +82,8 @@ Pocket 31 %, Revolution 33 %, Fillet 19 %.
   context menu.
 - The pane does not put the feature in FreeCAD's edit mode, so Undo
   and Delete stay enabled while it is open.
+- A value changed in the Property editor while a pane is open reaches the
+  feature, but the pane keeps showing the old one until it is reopened.
 - One operation at a time. FreeCAD 26.3 keeps one task panel per
   document; while a pane is open in one document, the panes' commands
   are disabled in the others.
