@@ -30,8 +30,8 @@ theme):
 More pairs (Pocket, Fillet, dark and light) are in
 [docs/screenshots](docs/screenshots).
 
-Area of the collapsed pane against FreeCAD's own panel: Pad 48 %,
-Pocket 50 %, Revolution 56 %, Fillet 33 %.
+Area of the collapsed pane against FreeCAD 26.3's own panel: Pad 33 %,
+Pocket 31 %, Revolution 33 %, Fillet 19 %.
 
 ## What works
 
