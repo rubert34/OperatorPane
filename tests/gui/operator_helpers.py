@@ -54,6 +54,24 @@ def type_value(field, text):
     field.widget.setProperty("value", Q(text))
 
 
+def overhang():
+    """How far the pane goes beyond each edge of the screen (all 0: fully visible)."""
+    pane, area = host().dock.frameGeometry(), Gui.getMainWindow().screen().availableGeometry()
+    return [max(0, area.left() - pane.left()), max(0, area.top() - pane.top()),
+            max(0, pane.right() - area.right()), max(0, pane.bottom() - area.bottom())]
+
+
+def from_view_corner():
+    """Distance of the pane's right edge from the right edge of the 3D view."""
+    view = Gui.getMainWindow().centralWidget()
+    return view.mapToGlobal(QtCore.QPoint(view.width(), 0)).x() - host().dock.geometry().right()
+
+
+def at_view_corner():
+    """The pane is wholly visible, at the top right corner of the 3D view."""
+    return overhang() == [0, 0, 0, 0] and 0 < from_view_corner() < 20
+
+
 def pick(name, sub=""):
     """Simulate a click on an object or sub-element in the 3D view or the tree."""
     Gui.Selection.addSelection(DOC, name, sub)

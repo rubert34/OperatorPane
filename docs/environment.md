@@ -63,6 +63,7 @@ Each group names the one module that holds that knowledge.
 - Opening a transaction commits any pending one. Sessions use `FreeCAD.setActiveTransaction(name, True)` → id, and `closeActiveTransaction(abort, id)`, so they only ever close their own transaction.
 - A document opens its transaction lazily, on the first change that counts as a modification. A `Visibility` change does not count, but is recorded once the transaction is open. An edit session therefore opens the transaction itself (it changes the object's description and puts it back).
 - 26.3: the active transaction is per document. `getActiveTransaction()` is None while another document is active, that document's own commands get their own undo steps, and `closeActiveTransaction(abort, id)` closes ours even when its document is not active.
+- During a slow recompute (seen from about 0.1 s per object) FreeCAD processes events, so timers fire inside `doc.recompute()`. The session puts off a preview, OK or Cancel that arrives then.
 - `doc.undo()` while a transaction is open commits that transaction and undoes it.
 
 ### Selection (`selection.py`)
@@ -92,6 +93,7 @@ Each group names the one module that holds that knowledge.
 ### Widgets and themes (`widgets.py`, `host.py`)
 
 - A floating QDockWidget cannot be resized below the minimum size its layouts last computed. After hiding content, the layouts are activated before resizing.
+- When the minimum size of a floating QDockWidget's content grows, Qt widens the window to the right by itself, before a deferred refit runs. The pane's right edge is therefore computed from the width it was last given, not read back.
 - QScrollArea keeps the size hint its widget had when it was set. The pane's size is therefore computed from the body's own size hint.
 - The stock theme gives push buttons an 80 px minimum width. The footer overrides it, so that the buttons do not set the pane's width.
 

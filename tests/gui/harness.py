@@ -81,6 +81,13 @@ def _dismiss_modal():
     modal.reject() if isinstance(modal, QtWidgets.QDialog) else modal.close()
 
 
+def _computing():
+    from operator_pane import runtime
+
+    session = runtime.active_session()
+    return session is not None and session._computing
+
+
 def _ignore_real_mouse():
     """The user keeps working while tests run: their pointer passing over the 3D view would
     change its highlighting (and clear a hint a test is about to read). The tests' own
@@ -103,6 +110,9 @@ def run(test_name, steps, trace=None, force_quit=False):
     watchdog.start(200)
 
     def next_step():
+        if _computing():  # FreeCAD runs timers inside a slow recompute: the result is not in yet
+            QtCore.QTimer.singleShot(50, next_step)
+            return
         step = next(iterator, None)
         if step is None:
             finish(force_quit)

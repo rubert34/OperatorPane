@@ -111,6 +111,8 @@ def s_pocket_check():
           [volume("Pocket"), str(pocket.Length)])
     coverage_check("pocket")
     remember_size("pocket")
+    check("pocket, closed: the whole pane is visible, at the corner of the 3D view", at_view_corner(),
+          [overhang(), from_view_corner()])
     shot("01_pocket", host().dock)
     adapter().sides[0].type.choose("ThroughAll")
 
@@ -137,6 +139,8 @@ def s_pocket_start_check():
           and adapter().start_offset.widget.isVisible() and not adapter().start.isVisible()
           and floors(pocket) == [0, 3, 8, 10],
           [pocket.StartType, str(pocket.StartOffset), floors(pocket)])
+    check("pocket with More: the whole pane is visible, at the corner of the 3D view", at_view_corner(),
+          [overhang(), from_view_corner()])
     shot("01b_pocket_more", host().dock)
     adapter().start_type.choose("Reference")
 
@@ -254,6 +258,8 @@ def s_rev_two_sides_check():
     check("revolution: two sides, 90 and 45 degrees",
           adapter().sides[1].angle.widget.isVisible() and adapter().sides[1].group.caption() == "Second limit"
           and near(volume("Revolution"), state["before_rev"] + state["ring"] * 135 / 360, 0.5), volume("Revolution"))
+    check("revolution, two sides: the whole pane is visible, at the corner of the 3D view", at_view_corner(),
+          [overhang(), from_view_corner()])
     shot("02b_revolution_two_sides", host().dock)
     type_value(adapter().sides[0].angle, "0 deg")
     type_value(adapter().sides[1].angle, "0 deg")
@@ -277,6 +283,8 @@ def s_rev_start_check():
           and near(rev.StartOffset.Value, 90)
           and near(volume("Revolution"), state["before_rev"] + state["ring"] / 4, 0.5),
           [str(rev.StartOffset), volume("Revolution"), [round(v, 2) for v in (box.XMin, box.XMax, box.YMin, box.YMax)]])
+    check("revolution with More: the whole pane is visible, at the corner of the 3D view", at_view_corner(),
+          [overhang(), from_view_corner()])
     shot("02c_revolution_more", host().dock)
     adapter().start_type.choose("Profile plane")
     type_value(adapter().sides[0].angle, "180 deg")
@@ -343,6 +351,8 @@ def s_fillet_check():
           [volume("Fillet"), state["before_fillet"]])
     coverage_check("fillet")
     remember_size("fillet")
+    check("fillet: the whole pane is visible, at the corner of the 3D view", at_view_corner(),
+          [overhang(), from_view_corner()])
     shot("03_fillet", host().dock)
     adapter().edges_slot.remove(0)  # the row's cross
 

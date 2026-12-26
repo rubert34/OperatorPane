@@ -558,6 +558,148 @@ def s_edit_undo_check():
     check("undo: one step reverts the whole edit", not changes, changes)
 
 
+# ---------------------------------------------------------------------- slow recompute
+class DuringRecompute:
+    """Runs `action` once, in the middle of the next recompute, as a timer would when the
+    recompute is slow."""
+
+    def __init__(self, action):
+        self._action = action
+        FreeCAD.addDocumentObserver(self)
+
+    def slotRecomputedObject(self, _obj):
+        action, self._action = self._action, None
+        if action is not None:
+            action()
+
+
+def s_slow():
+    state["at_10"] = volume("Pad001")
+    edit_pad001()
+
+
+def s_slow_change():
+    def change():
+        state["inside"] = session()._computing
+        type_value(side().length, "14 mm")
+        session().recompute()  # the preview timer fires
+
+    state["observer"] = DuringRecompute(change)
+    type_value(side().length, "12 mm")
+
+
+def s_slow_check():
+    FreeCAD.removeDocumentObserver(state["observer"])
+    result, shown = volume("Pad001"), host().status_text().replace("Volume ", "")
+    check("slow recompute: a value typed in the middle of it is previewed too",
+          state["inside"] and near(obj("Pad001").Length.Value, 14) and "Touched" not in obj("Pad001").State
+          and near(Q(shown).getValueAs("mm^3").Value, result, result / 100), [shown, result, obj("Pad001").State])
+    state["at_14"] = result
+
+    def cancel():
+        state["inside"] = session()._computing
+        session().reject()
+        state["still_open"] = session() is not None
+
+    state["observer"] = DuringRecompute(cancel)
+    type_value(side().length, "15 mm")
+
+
+def s_slow_cancel_check():
+    FreeCAD.removeDocumentObserver(state["observer"])
+    check("slow recompute: Cancel in the middle of it waits, then restores the pad",
+          state["inside"] and state["still_open"] and pane_closed() and near(obj("Pad001").Length.Value, 10)
+          and near(volume("Pad001"), state["at_10"]), [state["still_open"], volume("Pad001"), state["at_10"]])
+
+
+# ---------------------------------------------------------------------- on the screen
+def edit_pad001():
+    Gui.Selection.clearSelection()
+    Gui.Selection.addSelection(obj("Pad001"))
+    Gui.runCommand("OperatorPane_EditSelected")
+
+
+def s_screen():
+    window = Gui.getMainWindow()
+    state["window"] = (window.isMaximized(), window.geometry())
+    area = window.screen().availableGeometry()
+    window.showNormal()
+    window.resize(900, 650)
+    window.move(area.right() - 600, area.top() + 20)  # 300 px of it are off the screen
+    host()._remembered.clear()
+    host()._expanded.clear()
+
+
+def s_screen_open():
+    edit_pad001()
+
+
+def s_screen_check():
+    view = Gui.getMainWindow().centralWidget()
+    beyond = view.mapToGlobal(QtCore.QPoint(view.width(), 0)).x() - Gui.getMainWindow().screen().geometry().right()
+    check("on screen: whole pane visible although the FreeCAD window hangs off the screen",
+          beyond > 200 and session_ok("edit") and overhang() == [0, 0, 0, 0], [beyond, overhang()])
+    area = Gui.getMainWindow().screen().availableGeometry()
+    host().dock.move(area.right() - host().dock.width(), area.bottom() - host().dock.frameGeometry().height())
+    session().expand()
+
+
+def s_screen_more_check():
+    check("on screen: More in the bottom right corner keeps the whole pane visible",
+          host().expanded and overhang() == [0, 0, 0, 0], overhang())
+    host().dock.move(60, 90)
+    button("cancel").click()
+
+
+def s_screen_dragged():
+    edit_pad001()
+
+
+def s_screen_dragged_check():
+    where = host().dock.pos()
+    check("on screen: a pane the user dragged opens again where they left it",
+          abs(where.x() - 60) + abs(where.y() - 90) <= 3, [where.x(), where.y()])
+    button("cancel").click()
+    floating, size, _position = host()._remembered["partdesign-pad"]
+    host()._remembered["partdesign-pad"] = (floating, size, QtCore.QPoint(9000, 5000))  # a display now gone
+
+
+def s_screen_gone():
+    edit_pad001()
+
+
+def s_screen_gone_check():
+    check("on screen: a position on a display that is gone is brought back",
+          session_ok("edit") and overhang() == [0, 0, 0, 0], overhang())
+    button("cancel").click()
+    host()._remembered.clear()
+    host()._expanded.clear()
+
+
+def s_screen_follow():
+    edit_pad001()
+
+
+def s_screen_follow_move():
+    button("cancel").click()  # not dragged: next time it goes with the window
+    window = Gui.getMainWindow()
+    window.move(window.screen().availableGeometry().left() + 10, window.y())
+
+
+def s_screen_follow_open():
+    edit_pad001()
+
+
+def s_screen_follow_check():
+    check("on screen: a pane not dragged opens at the 3D view's corner, wherever the window is",
+          at_view_corner(), [overhang(), from_view_corner()])
+    button("cancel").click()
+    maximized, geometry = state["window"]
+    Gui.getMainWindow().setGeometry(geometry)
+    if maximized:
+        Gui.getMainWindow().showMaximized()
+
+
 # ---------------------------------------------------------------------- operation in progress
 def s_busy():
     Gui.Selection.clearSelection()
@@ -822,6 +964,10 @@ STEPS = [
     s_second, s_second_ok, s_second_check,
     s_edit, s_edit_check, s_edit_preview_check, s_edit_busy_check, s_edit_cancel_check,
     s_edit_again, s_edit_ok, s_edit_ok_check, s_edit_undo_check,
+    s_slow, s_slow_change, s_slow_check, s_slow_cancel_check,
+    s_screen, s_screen_open, s_screen_check, s_screen_more_check, s_screen_dragged, s_screen_dragged_check,
+    s_screen_gone, s_screen_gone_check, s_screen_follow, s_screen_follow_move, s_screen_follow_open,
+    s_screen_follow_check,
     s_busy, s_busy_check, s_busy_new_document, s_busy_new_document_check, s_busy_back_check,
     s_busy_undo, s_busy_undo_check, s_away, s_away_change, s_away_leave, s_away_switch, s_away_check,
     s_declared, s_declared_check, s_declared_edit_check, s_declared_cancel_check,

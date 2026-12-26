@@ -47,7 +47,9 @@ class OperatorPaneHost(QtCore.QObject):
         self._handler = None
         self._key = None
         self._profile = PresentationProfile()
-        self._remembered = {}  # key -> (floating, size or None, position or None)
+        self._remembered = {}  # key -> (floating, size or None, position the user chose or None)
+        self._own_place = False  # the pane chose its place (not one the user dragged it to)
+        self._put = (QtCore.QPoint(), 0)  # position and width last given to the floating pane
         self._expanded = {}    # key -> More/Less state
 
         dock = QtWidgets.QDockWidget(main_window)
@@ -183,7 +185,8 @@ class OperatorPaneHost(QtCore.QObject):
             return
         floating = self.dock.isFloating()
         size = self.dock.size() if self._profile.width is not None else None
-        self._remembered[self._key] = (floating, size, self.dock.pos() if floating else None)
+        moved = floating and (not self._own_place or self._dragged())
+        self._remembered[self._key] = (floating, size, self.dock.pos() if moved else None)
         self._handler = None
         self._fit_timer.stop()
         self._legacy.end_operation()
@@ -264,15 +267,44 @@ class OperatorPaneHost(QtCore.QObject):
             if size is None:
                 size = self._floating_size()
             self.dock.resize(size)
-            if position is None:
+            own = position is None
+            if own:  # the top right of the 3D view
                 view = self._mw.centralWidget()
                 corner = view.mapToGlobal(QtCore.QPoint(view.width(), 0))
                 position = QtCore.QPoint(corner.x() - size.width() - VIEW_INSET,
                                          corner.y() + VIEW_INSET)
-            self.dock.move(position)
+            self._own_place = own
+            self._put_at(position, size, VIEW_INSET if own else 0)
         else:
             width = size.width() if size is not None else (profile.width or self._root_hint().width())
             self._mw.resizeDocks([self.dock], [width], QtCore.Qt.Horizontal)
+
+    def _on_screen(self, position, size, margin=0):
+        """`position`, moved as little as needed for the whole pane to be visible: the
+        FreeCAD window may hang off the screen, More may need room that is not there, and a
+        remembered position may be on a display that is gone."""
+        frame = self.dock.frameGeometry().size() - self.dock.geometry().size()  # title bar
+        wanted = QtCore.QRect(position, size + frame)
+
+        def visible(screen):
+            part = screen.availableGeometry().intersected(wanted)
+            return part.width() * part.height() if part.isValid() else 0
+
+        screen = max(QtGui.QGuiApplication.screens(), key=visible)
+        if not visible(screen):
+            screen = self._mw.screen()
+        area = screen.availableGeometry().adjusted(margin, margin, -margin, -margin)
+        # Too large for the screen: its top left corner is what must show.
+        return QtCore.QPoint(max(area.x(), min(wanted.x(), area.x() + area.width() - wanted.width())),
+                             max(area.y(), min(wanted.y(), area.y() + area.height() - wanted.height())))
+
+    def _put_at(self, position, size, margin=0):
+        self.dock.move(self._on_screen(position, size, margin))
+        self._put = (self.dock.pos(), size.width())
+
+    def _dragged(self):
+        """The user has moved the pane since it was last placed."""
+        return (self.dock.pos() - self._put[0]).manhattanLength() > 3
 
     def _settle(self):
         """Apply the new minimum sizes now: a floating window cannot be resized below the
@@ -301,10 +333,14 @@ class OperatorPaneHost(QtCore.QObject):
         self._fit_content()
         if self.dock.isFloating():
             self._settle()
-            right = self.dock.geometry().right()
+            if self._dragged():
+                self._own_place = False
             size = self._floating_size()
             self.dock.resize(size)
-            self.dock.move(right - size.width() + 1, self.dock.y())  # grow and shrink to the left
+            # Grow and shrink to the left. The width is the one we last gave it: by now Qt
+            # may have widened the pane to the right, to its new minimum size.
+            left = self.dock.x() + self._put[1] - size.width()
+            self._put_at(QtCore.QPoint(left, self.dock.y()), size)
         else:
             self._mw.resizeDocks([self.dock], [self._root_hint().width()], QtCore.Qt.Horizontal)
 

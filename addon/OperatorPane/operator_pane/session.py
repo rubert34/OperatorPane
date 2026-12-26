@@ -48,6 +48,7 @@ class OperatorSession(QtCore.QObject):
         self._finished = False
         self._complete = False   # the adapter found the inputs complete
         self._dirty = False      # properties changed since the last preview
+        self._computing = False  # inside doc.recompute(), see _later()
         self._tid = 0
         self._in_front = True    # our document is the active one
         self._paused_slot = None  # the field that was picking when it stopped being so
@@ -151,24 +152,35 @@ class OperatorSession(QtCore.QObject):
         """Preview: recompute if the inputs are complete, then let the adapter show the
         outcome (session.valid, session.error)."""
         self._preview_timer.stop()
-        if self._finished:
+        if self._finished or self._later(self.recompute):
             return
         self.validate()
         self.error = None
+        self._dirty = False  # before computing: a change made meanwhile counts
         if self._complete:
-            self.doc.recompute()
+            self._computing = True
+            try:
+                self.doc.recompute()
+            finally:
+                self._computing = False
             self.valid = self.obj.isValid()
             if not self.valid:
                 self.error = self.obj.getStatusString() or "The feature cannot be computed."
         else:
             self.valid = False
-        self._dirty = False
         self.adapter.refresh(self)
         self.validate()
 
+    def _later(self, action):
+        """FreeCAD runs timers and events in the middle of a slow recompute. What needs the
+        document at rest is put off until it is over."""
+        if self._computing:
+            QtCore.QTimer.singleShot(PREVIEW_DELAY_MS, action)
+        return self._computing
+
     # ------------------------------------------------------------------ host handler API
     def accept(self):
-        if self._finished or not self.validate():
+        if self._finished or self._later(self.accept) or not self.validate():
             return
         self.recompute()
         if not self.valid:
@@ -179,7 +191,7 @@ class OperatorSession(QtCore.QObject):
         FreeCAD.closeActiveTransaction(False, self._tid)
 
     def reject(self):
-        if self._finished:
+        if self._finished or self._later(self.reject):
             return
         self._finish()
         FreeCAD.closeActiveTransaction(True, self._tid)
