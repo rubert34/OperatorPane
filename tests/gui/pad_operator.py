@@ -572,7 +572,7 @@ def s_busy_check():
           and not legacy().legacy_dialog_active())
     check("in progress: FreeCAD blocks commands that alter the document",
           not Gui.Control.isAllowedAlterDocument()
-          and not Gui.Command.get("Std_New").getAction()[0].isEnabled())
+          and not Gui.Command.get("Std_Part").getAction()[0].isEnabled())
     check("in progress: migrated commands are disabled",
           not Gui.Command.get(PAD_COMMAND).isActive()
           and not Gui.Command.get("OperatorPane_Part_Box").isActive())
@@ -586,6 +586,47 @@ def s_busy_check():
     type_value(side().length, "12 mm")
 
 
+def new_document_with_a_box():
+    Gui.runCommand("Std_New")  # FreeCAD 26.3 leaves New and Open enabled during an operation
+    other = FreeCAD.ActiveDocument
+    other.openTransaction("Add box")
+    other.addObject("Part::Box", "OtherBox")
+    other.commitTransaction()
+    other.recompute()
+    state["other_doc"] = other.Name
+
+
+def other_document_kept():
+    other = FreeCAD.getDocument(state["other_doc"])
+    return other.getObject("OtherBox") is not None and other.UndoNames == ["Add box"]
+
+
+def s_busy_new_document():
+    adapter().profile_slot.arm()
+    new_document_with_a_box()
+
+
+def s_busy_new_document_check():
+    check("other document in front: the pane steps aside, the operation stays open",
+          state["other_doc"] != DOC and session() is not None and session().obj is obj("Pad001")
+          and host().is_open and host().dock.isHidden() and near(obj("Pad001").Length.Value, 12),
+          [state["other_doc"], bool(session()), host().dock.isHidden()])
+    check("other document in front: it is free to edit, nothing is being picked",
+          Gui.Control.isAllowedAlterDocument() and not Gui.Control.activeDialog()
+          and session().selection.active is None and other_document_kept())
+    Gui.setActiveDocument(DOC)
+
+
+def s_busy_back_check():
+    check("back in its document: the pane returns, with the field that was picking",
+          session_ok("edit") and not host().dock.isHidden() and adapter().profile_slot.armed
+          and near(side().length.value().Value, 12) and not Gui.Control.isAllowedAlterDocument(),
+          [bool(session()), host().dock.isHidden()])
+    check("back in its document: the other document kept its work", other_document_kept())
+    FreeCAD.closeDocument(state["other_doc"])
+    adapter().profile_slot.disarm()
+
+
 def s_busy_undo():
     check("in progress: change previewed", near(obj("Pad001").Length.Value, 12))
     doc().undo()  # Undo stays available in every FreeCAD task dialog
@@ -597,6 +638,36 @@ def s_busy_undo_check():
           str(obj("Pad001").Length))
     check("undo while open: FreeCAD is free again", Gui.Control.isAllowedAlterDocument())
     doc().recompute()
+
+
+def s_away():
+    state["before_away"] = fingerprint()
+    Gui.Selection.clearSelection()
+    Gui.Selection.addSelection(obj("Pad001"))
+    Gui.runCommand("OperatorPane_EditSelected")
+
+
+def s_away_change():
+    type_value(side().length, "13 mm")
+
+
+def s_away_leave():
+    check("cancelled from another document: a change is open", near(obj("Pad001").Length.Value, 13))
+    new_document_with_a_box()
+
+
+def s_away_switch():
+    Gui.activateWorkbench("PartDesignWorkbench")  # leaving the Lab cancels the operation
+
+
+def s_away_check():
+    changes = difference(state["before_away"], dict(fingerprint(), redo=state["before_away"].get("redo")))
+    check("cancelled from another document: the operation's document is restored exactly",
+          pane_closed() and session() is None and not changes, changes)
+    check("cancelled from another document: that one kept its work", other_document_kept())
+    FreeCAD.closeDocument(state["other_doc"])
+    Gui.setActiveDocument(DOC)
+    Gui.activateWorkbench(LAB)
 
 
 # ---------------------------------------------------------------------- default layout
@@ -751,7 +822,8 @@ STEPS = [
     s_second, s_second_ok, s_second_check,
     s_edit, s_edit_check, s_edit_preview_check, s_edit_busy_check, s_edit_cancel_check,
     s_edit_again, s_edit_ok, s_edit_ok_check, s_edit_undo_check,
-    s_busy, s_busy_check, s_busy_undo, s_busy_undo_check,
+    s_busy, s_busy_check, s_busy_new_document, s_busy_new_document_check, s_busy_back_check,
+    s_busy_undo, s_busy_undo_check, s_away, s_away_change, s_away_leave, s_away_switch, s_away_check,
     s_declared, s_declared_check, s_declared_edit_check, s_declared_cancel_check,
     s_classic, s_classic_check, s_classic_cancelled, s_classic_double_click,
     s_classic_double_click_check, s_classic_done, s_final_check,

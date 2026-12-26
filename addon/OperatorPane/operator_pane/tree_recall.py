@@ -2,7 +2,7 @@
 Operator Pane.
 
 The only module that knows FreeCAD's tree widget. Version-sensitive; verified against
-FreeCAD 1.1.2 (see docs/environment.md):
+FreeCAD 26.3 (see docs/environment.md):
   - the trees are QTreeWidgets of class Gui::TreeWidget; object items have type 1001;
   - FreeCAD reacts in mouseDoubleClickEvent by calling the C++ view provider's
     doubleClicked(), which opens FreeCAD's own editor. There is no Python hook for that,

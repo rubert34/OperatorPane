@@ -122,14 +122,27 @@ PYEOF
 }
 
 if [ "$SUITE" = 1 ]; then
-    RESET=1; prepare_profile
-    rm -rf "$LOGS"/*.json "$LOGS"/*.log "$LOGS"/*.png "$LOGS"/shots
+    rm -rf "$LOGS"/*.json "$LOGS"/*.log "$LOGS"/*.png "$LOGS"/shots "$LOGS"/part_*.txt
+    mkdir -p "$LOGS"
+    # The tests run side by side, each with a profile and a temporary folder of its own.
+    # The lifecycle phases follow one another: each starts from what the last one left.
+    BASE_PROFILE="$PROFILE"; BASE_TEMP="$TEMP"; PIDS=()
+    TESTS=(spike_lifecycle box_operator pad_operator partdesign_operators)
+    for name in "${TESTS[@]}"; do
+        (
+            PROFILE="$BASE_PROFILE-suite-$name"; TEMP="$BASE_TEMP-suite-$name"
+            RESET=1; prepare_profile
+            status=0; phases=main
+            [ "$name" = spike_lifecycle ] && phases="main quit-in-lab after-quit"
+            for phase in $phases; do run_test "$name" "$phase" || status=1; done
+            exit "$status"
+        ) > "$LOGS/part_$name.txt" 2>&1 &
+        PIDS+=("$!")
+    done
     STATUS=0
+    for pid in "${PIDS[@]}"; do wait "$pid" || STATUS=1; done
     {
-        for phase in main quit-in-lab after-quit; do run_test spike_lifecycle "$phase" || STATUS=1; done
-        run_test box_operator main || STATUS=1
-        run_test pad_operator main || STATUS=1
-        run_test partdesign_operators main || STATUS=1
+        for name in "${TESTS[@]}"; do cat "$LOGS/part_$name.txt"; rm -f "$LOGS/part_$name.txt"; done
         [ "$STATUS" = 0 ] && echo "SUITE PASSED" || echo "SUITE FAILED"
         exit "$STATUS"
     } | tee "$LOGS/summary.txt"

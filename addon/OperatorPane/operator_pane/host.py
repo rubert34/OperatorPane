@@ -145,10 +145,10 @@ class OperatorPaneHost(QtCore.QObject):
         return self._more.isVisible() and self._more.isChecked()
 
     # ------------------------------------------------------------------ open / close
-    def open(self, title, body, handler, profile=None, key=None):
+    def open(self, title, body, handler, profile=None, key=None, doc=None):
         """Show `body` for one operation. Returns False if the host or a legacy task dialog
-        already owns an operation (one operation at a time, like Gui.Control)."""
-        if not self.available or not self._legacy.begin_operation(title, self._on_reject):
+        already owns an operation (one operation at a time). `doc`: the document it is on."""
+        if not self.available or not self._legacy.begin_operation(title, self._on_reject, doc):
             return False
         self._profile = profile = profile or PresentationProfile()
         self._handler = handler
@@ -191,6 +191,14 @@ class OperatorPaneHost(QtCore.QObject):
         body = self._scroll.takeWidget()
         if body is not None:
             body.deleteLater()
+
+    def set_aside(self, aside):
+        """Out of the way while another document is in front, as FreeCAD's task dialogs are."""
+        if self.is_open and self.dock.isHidden() != bool(aside):
+            self.dock.setVisible(not aside)
+            if not aside:
+                self.dock.raise_()
+                self.fit()
 
     def set_accept_enabled(self, enabled):
         self._buttons.button(QtWidgets.QDialogButtonBox.Ok).setEnabled(bool(enabled))

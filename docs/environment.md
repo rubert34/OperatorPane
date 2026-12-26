@@ -1,19 +1,21 @@
 # Dev environment and FreeCAD internals
 
-Verified against the dev install on the Mac (2026-10-14). The lifecycle part was also verified on the Linux AppImage of the same release (2026-09-26).
+First verified on FreeCAD 1.1.2 (Mac, 2026-10-14; the lifecycle part also on its Linux AppImage). The full test suite passes on 26.3 (Mac, 2026-12-26), and what changed in 26.3 is noted where it applies. FreeCAD 1.1 is no longer supported.
 
 ## Versions
 
 | | |
 |---|---|
-| FreeCAD | 1.1.2 (conda build 20260723), arm64 |
-| Python / PySide / Qt | 3.11.14 / PySide6 6.8.3 / Qt 6.8.3 |
-| OCCT | 7.8.1 |
+| FreeCAD | 26.3.0, arm64 |
+| Python / PySide | 3.13.18 / PySide6 6.11.3 |
+| OCCT | 8.0.2 |
 
 ## Running
 
 - `dev/Launch FreeCAD dev.command` (or `dev/launch.sh`) opens the dev install with an isolated profile (`dev/profiles/stock`), the addon (`addon/OperatorPane`) and GenSurf (loaded with `-M` from `FreeCAD GSD/GenSurf` next to this project, or from `FREECAD_GSD`). `--skin` uses a copy of the personal config; `--reset` wipes the profile.
-- `dev/Run spike tests.command` (or `dev/launch.sh --suite`) runs every in-GUI test in a fresh stock profile: lifecycle (three phases), Box, Pad.
+- `dev/Run spike tests.command` (or `dev/launch.sh --suite`) runs every in-GUI test in a fresh stock profile: lifecycle (three phases), Box, Pad, and Pocket / Revolution / Fillet.
+  - The tests run side by side, each with its own profile and temporary folder: about 50 s in all.
+  - During an unattended run the test windows ignore the real mouse (`Qt.WindowTransparentForInput`). A pointer passing over the 3D view would clear a hint that a test is about to read.
   - Results go to `dev/logs/summary.txt`, the JSON results and screenshots to `dev/logs/`. Each run overwrites the last.
   - The exit status is 1 if a check failed, a run left no results, or FreeCAD had to be stopped.
   - A run that has not quit after 240 s is stopped (`OPERATOR_PANE_TEST_TIMEOUT` changes the limit).
@@ -23,9 +25,9 @@ Verified against the dev install on the Mac (2026-10-14). The lifecycle part was
   - The floating pane is a separate tool window, which macOS hides while FreeCAD is not the active application. It is therefore painted in from its own rendering.
 - Isolation relies on `FREECAD_USER_HOME` / `FREECAD_USER_TEMP` (the folders must already exist). Temp files and the Python cache go to `$TMPDIR`. FreeCAD's Python ignores `PYTHONPYCACHEPREFIX`, so the addon's `Init.py` applies it; no `__pycache__` folders appear in the project.
 - The dev install shares its bundle id (`org.freecad.FreeCAD`) and its default settings folders with the normal install. Opening it directly is therefore **not** isolated.
-- Cloud sessions can run the tests headless with the Linux AppImage (`FreeCAD_1.1.2-Linux-x86_64-py311.AppImage`, extracted and run under Xvfb). Only the lifecycle and Box tests have been run that way so far.
+- Cloud sessions can run the tests headless with the Linux AppImage (`FreeCAD_1.1.2-Linux-x86_64-py311.AppImage`, extracted and run under Xvfb). Only the lifecycle and Box tests have been run that way, and only on 1.1.2.
 
-## FreeCAD 1.1.2 facts the code depends on
+## FreeCAD facts the code depends on
 
 Each group names the one module that holds that knowledge.
 
@@ -44,8 +46,10 @@ Each group names the one module that holds that knowledge.
 
 - `Gui.Control.activeDialog()` returns a bool. `Gui.Control.showDialog(panel)` shows the Tasks dock at once, returns the dialog object, and raises `RuntimeError` if a dialog is already open.
 - While any task dialog is open, FreeCAD disables the toolbar, menu and shortcut of every command that alters the document. Undo, Delete, Edit, the visibility toggle and Save stay enabled. `Gui.runCommand` from Python is not blocked.
+- **26.3: a task dialog belongs to a document.** While another document is active the dialog is hidden, `activeDialog()` is False and `isAllowedAlterDocument()` is True; both come back with the document. `showDialog(panel, gui_doc)`, `activeDialog(gui_doc)` and `closeDialog(gui_doc)` act on a given document (a `Gui.Document`; the docstrings don't mention it).
+- 26.3: `Std_New` and `Std_Open` stay enabled while a dialog is open. The App observer's `slotActivateDocument(doc)` reports the switch.
 - When FreeCAD destroys a Python task dialog, it sets the panel's `form` attribute to None. That is how the placeholder is known to be gone.
-- A Python task dialog is not closed when its document closes, and Esc in the 3D view does not reject it.
+- 26.3 closes a Python task dialog with its document (1.1 did not). Esc in the 3D view does not reject it.
 
 ### Model tree: double-click recall (`tree_recall.py`)
 
@@ -58,6 +62,7 @@ Each group names the one module that holds that knowledge.
 
 - Opening a transaction commits any pending one. Sessions use `FreeCAD.setActiveTransaction(name, True)` → id, and `closeActiveTransaction(abort, id)`, so they only ever close their own transaction.
 - A document opens its transaction lazily, on the first change that counts as a modification. A `Visibility` change does not count, but is recorded once the transaction is open. An edit session therefore opens the transaction itself (it changes the object's description and puts it back).
+- 26.3: the active transaction is per document. `getActiveTransaction()` is None while another document is active, that document's own commands get their own undo steps, and `closeActiveTransaction(abort, id)` closes ours even when its document is not active.
 - `doc.undo()` while a transaction is open commits that transaction and undoes it.
 
 ### Selection (`selection.py`)
@@ -66,7 +71,7 @@ Each group names the one module that holds that knowledge.
 - A gate is also asked on hover. `Gui.Selection.setPreselection(obj, sub)` highlights an element in the view and the tree.
 - Removing an observer from inside its own callback is avoided (FreeCAD would free the observer it is running).
 
-### PartDesign and Pad (`operators/partdesign_common.py`, `operators/partdesign_pad.py`)
+### PartDesign and Pad (`operators/partdesign_common.py`, `operators/partdesign_extrude.py`)
 
 - Pad properties: `Profile` (LinkSub), `SideType` (One side / Two sides / Symmetric), `Type` and `Type2` (Length, UpToLast, UpToFirst, UpToFace, UpToShape), `Length(2)`, `Offset(2)`, `TaperAngle(2)`, `UpToFace(2)` (LinkSub), `UpToShape(2)` (LinkSubList), `Reversed`, `ReferenceAxis` (LinkSub; `(sketch, ['N_Axis'])` is the sketch normal), `UseCustomVector`, `Direction`, `AlongSketchNormal`. `Midplane` and the type `?TwoLengths` are leftovers of older versions.
 - The kernel applies `Offset` to "up to shape" too, although FreeCAD's dialog hides it there. A positive offset stops the pad short of the face.
@@ -76,7 +81,9 @@ Each group names the one module that holds that knowledge.
 - The view provider's `setEdit` switches to the PartDesign workbench (and back when editing ends), and asks in a modal box whether to close any other open task dialog. That is why the pane does not call `setEdit`.
 - A link that leaves the body makes the recompute fail, so the pane only accepts references inside the body.
 - A failed recompute leaves the feature with its last shape and prints `<Label>: <reason>` as an error.
-- Pocket types: Length, ThroughAll, UpToFirst, UpToFace, UpToShape. Revolution types: Angle, UpToLast, UpToFirst (the kernel refuses it: "Revolve up to first is not yet supported"), UpToFace, TwoAngles. Revolution's UpToFace2, UpToShape and UpToShape2 are never read-only, and no type uses them.
+- Pocket types: Length, ThroughAll, UpToFirst, UpToFace, UpToShape. Pocket also has `Operation` (Subtraction, Common) in 26.3; on Pad and Revolution it is hidden.
+- 26.3 Revolution: `SideType` (One side / Two sides / Symmetric), `Type` and `Type2` (Angle, UpToLast, UpToFirst, UpToFace), `Angle(2)`, `UpToFace(2)`, `ProjectAxis`. UpToFirst works (1.1 refused it). `UpToShape(2)` are editable but no type uses them. `?TwoAngles` and `Midplane` are leftovers: files saved by 1.1 are converted to `SideType` on opening, with the same volume.
+- 26.3 Pad, Pocket and Revolution: `StartType` (Profile plane, Offset, Reference), `StartOffset` (length or angle, signed) and `StartReference` (face, plane or sketch). The offset is measured along the direction of the feature, so a positive one starts a pocket deeper; it also adds to a reference. A missing reference is silently taken as the profile plane.
 - FreeCAD's Revolution command sets Reversed from `Revolution::suggestReversed()`, which Python cannot call. `partdesign_revolution.py` reproduces it from the hidden Base and Axis properties.
 - Fillet: `Base` = (the solid before the fillet, [edges or faces]); `BaseFeature` is that solid.
 - There is no command to suppress a feature (`Std_ToggleFreeze` freezes; it does not suppress). Material and appearance have commands: `Std_SetMaterial`, `Std_SetAppearance`.
@@ -92,6 +99,6 @@ Each group names the one module that holds that knowledge.
 - FreeCAD's themes are a style sheet plus a token file (`Stylesheets/parameters/<theme>.yaml`). Their colours reach a widget's palette only once the widget is styled (`ensurePolished`). The application palette follows the operating system, so on a Mac in dark mode it is dark even with FreeCAD Light. Measured: FreeCAD Dark has background #191919, fields #191919 and white text; FreeCAD Light has #f0f0f0, #fafafa and black. The accent is the preference `Themes/ThemeAccentColor1`.
 - PySide6's QtSvg is bundled. Option icons are SVGs recoloured from the theme at load time.
 
-## Known FreeCAD 1.1.2 problem
+## Known FreeCAD problem (seen on 1.1.2)
 
 The notification area (the error pop-ups at the bottom right) can deadlock the application: it holds a lock while creating a pop-up window, and if Qt logs a warning at that moment, the warning is sent back to the notification area. It was seen once, when a failing test printed about thirty errors as the main window closed. The test harness turns the pop-ups off while a test runs and puts the setting back afterwards.

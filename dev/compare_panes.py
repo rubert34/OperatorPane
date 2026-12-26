@@ -35,7 +35,7 @@ DOC = "Bracket"
 LAB = "OperatorPaneLabWorkbench"
 CLASSIC = "PartDesignWorkbench"
 WINDOW = (1280, 800)
-LEGACY_TITLE = "FreeCAD 1.1.2: its own task panel"
+LEGACY_TITLE = "FreeCAD 26.3: its own task panel"
 PANE_TITLE = "Operator Pane"
 V = FreeCAD.Vector
 close_documents_on_finish(DOC)

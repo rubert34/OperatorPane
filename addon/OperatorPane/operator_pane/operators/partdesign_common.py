@@ -1,7 +1,7 @@
 """PartDesign conventions shared by the migrated PartDesign operators.
 
 What FreeCAD's own PartDesign commands and task dialogs do around a feature, reproduced
-here because the Operator Pane replaces them. Verified against FreeCAD 1.1.2 (see
+here because the Operator Pane replaces them. Verified against FreeCAD 26.3 (see
 docs/environment.md):
   - a feature is created with Body.newObject, which makes it the Tip and hides the solid
     it builds on; it takes over the look of that solid;
@@ -22,7 +22,7 @@ import FreeCADGui as Gui
 from ..host import COMPACT, PresentationProfile
 from ..registry import OperatorAdapter
 from ..selection import ReferenceFilter
-from ..widgets import CheckField, NumberField
+from ..widgets import CheckField, ChoiceField, NumberField, QuantityField, ReferenceSelector
 
 BODY_TYPE = "PartDesign::Body"
 FEATURE_TYPE = "PartDesign::Feature"
@@ -115,6 +115,12 @@ SKETCH_TYPE = "Part::Part2DObject"
 SOLID_TYPE = "Part::Feature"
 NO_RESULT = "—"
 
+START_TYPES = (("Profile plane", "Profile"), ("Offset", "Profile, offset"),
+               ("Reference", "Face or plane"))
+OPERATIONS = (("Subtraction", "Cut away"), ("Common", "Keep the overlap"))
+OPTION_CHECKS = (("Refine", "Refine the shape"), ("AllowMultiFace", "Several profile faces"),
+                 ("SupportTransform", "Base shape in patterns"), ("Suppressed", "Suppressed"))
+
 # Properties a pane does not need to edit, because FreeCAD offers them elsewhere.
 HANDLED_ELSEWHERE = {
     "Label": "renamed in the model tree",
@@ -142,6 +148,7 @@ class PartDesignAdapter(OperatorAdapter):
     WORD = "feature"             # how messages name it
     HANDLED_ELSEWHERE = {}       # operator-specific additions to HANDLED_ELSEWHERE
     INDIRECT = {}                # property -> the control that sets it
+    OPTION_CHECKS = OPTION_CHECKS  # (property, label) of the check boxes in Options
 
     # ------------------------------------------------------------------ creation
     @staticmethod
@@ -215,24 +222,39 @@ class PartDesignAdapter(OperatorAdapter):
         """The settings FreeCAD's own panels leave to the Property editor, behind More."""
         feature, change = self.feature, self.session.set_property
         group = form.add_group("Options")
-        items = []
-        for name, label in (("Refine", "Refine the shape"), ("AllowMultiFace", "Several profile faces"),
-                            ("SupportTransform", "Base shape in patterns"), ("Suppressed", "Suppressed")):
+        checks, labelled = [], []
+        for name, label in self.OPTION_CHECKS:
             if name in feature.PropertiesList:
                 field = self.bind(CheckField(feature, name, label, change))
                 field.widget.setToolTip(feature.getDocumentationOfProperty(name))
-                items.append(field.widget)
+                checks.append(field.widget)
+        if self.has_operation():
+            self.operation = self.bind(ChoiceField("Operation", OPERATIONS, feature.Operation, change))
+            self.operation.widget.setToolTip(feature.getDocumentationOfProperty("Operation"))
+            labelled.append(("Result", self.operation.widget))
         if "FuzzyTolerance" in feature.PropertiesList:
             fuzzy = self.bind(NumberField(feature, "FuzzyTolerance", change))
             fuzzy.widget.setToolTip(feature.getDocumentationOfProperty("FuzzyTolerance"))
-            items.append(("Fuzzy tolerance", fuzzy.widget))
+            labelled.append(("Fuzzy tolerance", fuzzy.widget))
         # Two items to a line, a check box first: no line starts with a label, so the
         # options never widen the label column when More opens them.
+        items = []
+        while checks:
+            items.append(checks.pop(0))
+            if labelled:
+                items.append(labelled.pop(0))
+        items += labelled
         for start in range(0, len(items), 2):
             group.add_line(*items[start:start + 2])
         self.more_groups.append(group)
         group.hide()
         return group
+
+    def has_operation(self):
+        """The feature can combine with the solid in more than one way (a pocket)."""
+        feature = self.feature
+        return ("Operation" in feature.PropertiesList
+                and "Hidden" not in feature.getEditorMode("Operation"))
 
     def expand(self, session, expanded):
         for group in self.more_groups:
@@ -241,7 +263,7 @@ class PartDesignAdapter(OperatorAdapter):
 
     def needs_more(self):
         """The optional part must be open (e.g. it holds a setting other than the default)."""
-        return False
+        return self.has_operation() and self.feature.Operation != OPERATIONS[0][0]
 
     def opened(self, session):
         if self.needs_more():
@@ -293,8 +315,10 @@ class PartDesignAdapter(OperatorAdapter):
 
 class SketchBasedAdapter(PartDesignAdapter):
     """Operators on a profile, a sketch or a face (Pad, Pocket, Revolution): the profile
-    field, the preselected profile, and the sketch hidden once the solid shows (as
-    FreeCAD does)."""
+    field, the preselected profile, where the shape starts, and the sketch hidden once the
+    solid shows (as FreeCAD does)."""
+
+    START_RANGE = (-1e9, 1e9)  # of the start offset: a length, or an angle
 
     def created(self, picks):
         if picks:
@@ -322,14 +346,70 @@ class SketchBasedAdapter(PartDesignAdapter):
         self._hidden_sketches = []  # profile sketches this session hid
 
     def add_profile_line(self, group):
-        from ..widgets import ReferenceSelector
-
         self.profile_slot = self.session.selection.add_slot("Profile", self.profile_filter())
         self.profile_slot.set_link(self.feature.Profile)
         self.profile_slot.on_pick = self._profile_picked
         self.profile = ReferenceSelector(self.profile_slot)
         group.add_line(("Profile", self.profile))
         return self.profile
+
+    # ------------------------------------------------------------------ start
+    def add_start(self, form):
+        """Where the shape starts, behind More: at the profile, at an offset from it, or at
+        a face or plane (with an offset from that)."""
+        feature, broker = self.feature, self.session.selection
+        group = self.start_group = form.add_group("Start")
+        self.start_type = self.bind(ChoiceField("StartType", START_TYPES, feature.StartType,
+                                                self._start_changed))
+        self.start_offset = self.bind(QuantityField(feature, "StartOffset", self.session.set_property,
+                                                    *self.START_RANGE))
+        self.start_type.widget.setToolTip("Where the %s begins: at the profile, at a distance "
+                                          "from it, or at a face or plane." % self.WORD)
+        self.start_offset.widget.setToolTip("Along the direction of the %s; a negative value "
+                                            "starts before the profile or face." % self.WORD)
+        group.add_line(("From", self.start_type.widget), ("Offset", self.start_offset.widget))
+        self.start_slot = broker.add_slot("StartReference", self.start_filter())
+        self.start_slot.set_link(feature.StartReference)
+        self.start_slot.on_pick = self._start_picked
+        self.start = ReferenceSelector(self.start_slot)
+        group.add_line(("Face", self.start))
+        self.more_groups.append(group)
+        group.hide()
+        self._update_start()
+
+    def start_filter(self):
+        return ReferenceFilter("a face, a datum plane or a sketch",
+                               [("App::Plane", None), ("PartDesign::Plane", None), (SKETCH_TYPE, None),
+                                (SOLID_TYPE, "Face")], self.usable)
+
+    def _update_start(self):
+        start = self.feature.StartType
+        self.start_group.set_item_visible(self.start_offset.widget, start != "Profile plane")
+        self.start_group.set_item_visible(self.start, start == "Reference")
+        self.start_slot.set_enabled(start == "Reference")
+
+    def _start_changed(self, name, value):
+        self.session.set_property(name, value)
+        self._update_start()
+        self.session.relayout()
+        self.session.selection.arm_next()  # "Face or plane" starts by picking it
+        self.session.validate()
+
+    def _start_picked(self, slot):
+        self.feature.StartReference = slot.link_sub()
+        self.session.changed()
+
+    def validate_start(self, session):
+        """FreeCAD takes a missing start face for the profile's plane, without a word."""
+        gap = self.feature.StartType == "Reference" and not self.start_slot.picks
+        message = "A start face is required." if gap and not self.start_slot.armed else ""
+        self.start_group.message.show_message(message)
+        if message and self.start_group.isHidden():
+            session.expand()
+        return not gap
+
+    def needs_more(self):
+        return super().needs_more() or self.feature.StartType != "Profile plane"
 
     def _profile_picked(self, slot):
         self.write_profile(slot.link_sub())

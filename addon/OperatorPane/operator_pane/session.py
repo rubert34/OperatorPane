@@ -3,7 +3,9 @@
 open -> transaction -> (create feature) -> form in host -> live preview (debounced
 recompute) -> OK commits / Cancel aborts (the document is restored by FreeCAD's undo
 machinery) -> host hidden. Survives deletion of its object or document, and an undo or
-redo made while it is open.
+redo made while it is open. While another document is in front the pane steps aside; the
+operation stays open and the pane comes back with its document (FreeCAD keeps a transaction
+and a task dialog per document).
 
 The document is only recomputed while the adapter finds the inputs complete: a feature
 that cannot succeed yet (no profile, zero length) is not sent to the kernel, so FreeCAD
@@ -47,6 +49,8 @@ class OperatorSession(QtCore.QObject):
         self._complete = False   # the adapter found the inputs complete
         self._dirty = False      # properties changed since the last preview
         self._tid = 0
+        self._in_front = True    # our document is the active one
+        self._paused_slot = None  # the field that was picking when it stopped being so
         self._observer = None
         self._preview_timer = QtCore.QTimer(self)
         self._preview_timer.setSingleShot(True)
@@ -56,6 +60,8 @@ class OperatorSession(QtCore.QObject):
     def start(self, host):
         verb = "Edit" if self.mode == "edit" else "Create"
         self._host = host
+        if FreeCAD.ActiveDocument != self.doc:
+            Gui.setActiveDocument(self.doc.Name)
         self._modified_before = self._gui_modified()
         self._tid = FreeCAD.setActiveTransaction("%s %s" % (verb, self.adapter.TITLE), True)
         try:
@@ -69,7 +75,7 @@ class OperatorSession(QtCore.QObject):
             return self._fail("cannot start", traceback.format_exc())
         opened = host.open("%s %s" % (verb, self.adapter.TITLE) if self.mode == "edit"
                            else self.adapter.TITLE,
-                           self.form, self, self.adapter.PROFILE, key=self.adapter.ID)
+                           self.form, self, self.adapter.PROFILE, key=self.adapter.ID, doc=self.doc)
         if not opened:
             self.form.deleteLater()
             return self._fail("the pane is not available", None)
@@ -183,6 +189,20 @@ class OperatorSession(QtCore.QObject):
     def preview(self):
         self.recompute()
 
+    def follow_document(self):
+        """Another document came to the front, or ours did again."""
+        if self._finished or self._in_front == (FreeCAD.ActiveDocument == self.doc):
+            return
+        self._in_front = not self._in_front
+        if self._in_front:
+            self._host.set_aside(False)
+            if self._paused_slot is not None:
+                self.selection.arm(self._paused_slot)
+        else:
+            self._paused_slot = self.selection.active
+            self.selection.disarm()
+            self._host.set_aside(True)
+
     # ------------------------------------------------------------------ presentation
     def set_status(self, text, error=False, label=None):
         if self._host is not None:
@@ -232,10 +252,14 @@ class OperatorSession(QtCore.QObject):
 
 class _DocumentWatch:
     """App document observer: end the session if its document or object disappears, or if
-    the document is undone or redone under it (the form would no longer match)."""
+    the document is undone or redone under it (the form would no longer match); tell it
+    when another document comes to the front."""
 
     def __init__(self, session):
         self._session = session
+
+    def slotActivateDocument(self, _doc):
+        QtCore.QTimer.singleShot(0, self._session.follow_document)
 
     def slotDeletedDocument(self, doc):
         if doc == self._session.doc:

@@ -1,16 +1,15 @@
-"""PartDesign Revolution: a profile revolved around an axis.
+"""PartDesign Revolution: a profile revolved around an axis, to limits on one or two sides.
 
 Layout, in lines of as many items as suit them:
   Profile [selection ......................................... x]
   Axis   [sketch V] [sketch H] [X] [Y] [Z] [edge]   (icons)
   Edge   [selection .................................. x]     (an edge or datum line)
+  Sides  [one] [two] [symmetric]  (icons)    [ ] Reversed
   -- Limit ----------------------------------------------------------
-  Type [Angle v]   Angle [360 deg]   Second [0 deg]      (two angles)
-  Up to [face ......................... x]                (up to face)
-  [ ] Symmetric to the profile   [ ] Reversed
+  Type [Angle v]   Angle [360 deg]          (or Up to [face ........ x])
+  -- Second limit --  the same, for two sides
+  -- Start --    behind More: From [Profile v]  Offset [0 deg], or a face
   -- Options --  behind More: what FreeCAD leaves to the Property editor
-FreeCAD's own dialog also offers "To first", which its kernel refuses in 1.1.2 ("Revolve up
-to first is not yet supported"): it is not offered here.
 
 Reversed follows FreeCAD's suggestion (Revolution::suggestReversed, not exposed to Python,
 reproduced in suggested_reversed()) when the revolution is created and whenever its profile
@@ -22,6 +21,7 @@ import Part
 
 from ..widgets import ChoiceButtons, ChoiceField, CheckField, OperatorForm, QuantityField, ReferenceSelector
 from . import partdesign_common as pd
+from .partdesign_extrude import SIDE_ICONS, SIDE_TYPES
 
 AXES = (("sketch-v", "Vertical axis of the sketch"), ("sketch-h", "Horizontal axis of the sketch"),
         ("x", "X axis of the body"), ("y", "Y axis of the body"), ("z", "Z axis of the body"),
@@ -31,9 +31,18 @@ AXIS_ICONS = {"sketch-v": "options/axis-sketch-vertical", "sketch-h": "options/a
               "reference": "options/direction-edge"}
 SKETCH_AXES = {"sketch-v": "V_Axis", "sketch-h": "H_Axis"}
 BODY_AXES = {"x": "X_Axis", "y": "Y_Axis", "z": "Z_Axis"}
-LIMIT_TYPES = (("Angle", "Angle"), ("UpToLast", "To last"), ("UpToFace", "Up to face"),
-               ("TwoAngles", "Two angles"))
-UNUSED = "not used by Revolution in FreeCAD 1.1.2 (none of its limit types reads it)"
+LIMIT_TYPES = (("Angle", "Angle"), ("UpToLast", "To last"), ("UpToFirst", "To first"),
+               ("UpToFace", "Up to face"))
+UNUSED = "not used by Revolution in FreeCAD 26.3 (none of its limit types reads it)"
+
+
+class _Side:
+    """Widgets of one limit ("" = first side, "2" = second side)."""
+
+    def __init__(self, suffix):
+        self.suffix = suffix
+        self.type_prop = "Type" + suffix
+        self.angle_prop = "Angle" + suffix
 
 
 class RevolutionAdapter(pd.SketchBasedAdapter):
@@ -42,7 +51,10 @@ class RevolutionAdapter(pd.SketchBasedAdapter):
     COMMAND = "PartDesign_Revolution"
     TYPE_IDS = ("PartDesign::Revolution",)
     FEATURE_TYPE, FEATURE_NAME, WORD = "PartDesign::Revolution", "Revolution", "revolution"
-    HANDLED_ELSEWHERE = {"UpToFace2": UNUSED, "UpToShape": UNUSED, "UpToShape2": UNUSED}
+    HANDLED_ELSEWHERE = {"Midplane": "kept for old files; Sides: symmetric replaces it",
+                         "UpToShape": UNUSED, "UpToShape2": UNUSED}
+    OPTION_CHECKS = (("ProjectAxis", "Project the axis"),) + pd.OPTION_CHECKS
+    START_RANGE = (-360.0, 360.0)
 
     # ------------------------------------------------------------------ axis
     def _body_axis(self, mode):
@@ -142,39 +154,51 @@ class RevolutionAdapter(pd.SketchBasedAdapter):
         self.axis = ReferenceSelector(self.axis_slot)
         group.add_line(("Edge", self.axis))
 
-        group = self.limit_group = form.add_group("Limit")
-        self.type = self.bind(ChoiceField("Type", LIMIT_TYPES, feature.Type, self._type_changed))
-        self.angle = self.bind(QuantityField(feature, "Angle", change, 0.0, 360.0))
-        self.angle2 = self.bind(QuantityField(feature, "Angle2", change, 0.0, 360.0))
-        group.add_line(("Type", self.type.widget), ("Angle", self.angle.widget),
-                       ("Second", self.angle2.widget))
-        self.face_slot = broker.add_slot("UpToFace", self.face_filter())
-        self.face_slot.set_link(feature.UpToFace)
-        self.face_slot.on_pick = self._face_picked
-        self.face = ReferenceSelector(self.face_slot)
-        group.add_line(("Up to", self.face))
-        self.midplane = self.bind(CheckField(feature, "Midplane", "Symmetric to the profile",
-                                             self._check_changed))
+        self.side_type = self.bind(ChoiceButtons("SideType", SIDE_TYPES, feature.SideType,
+                                                 self._choice_changed, icons=SIDE_ICONS))
         self.reversed = self.bind(CheckField(feature, "Reversed", "Reversed", self._reversed_changed))
-        group.add_line(self.midplane.widget, self.reversed.widget)
+        group.add_line(("Sides", self.side_type.widget), self.reversed.widget)
+
+        self.sides = [self._build_side(form, _Side(suffix)) for suffix in ("", "2")]
         # FreeCAD suggests Reversed when it creates a revolution, not when it edits one
         self._user_reversed = session.mode == "edit"
         self._suggested_for = None
+        self.add_start(form)
         self.add_options(form)
 
         broker.ownerChanged.connect(self.selection_owner_changed)
         self._update_form()
         return form
 
+    def _build_side(self, form, side):
+        feature, broker = self.feature, self.session.selection
+        side.group = form.add_group("Limit")
+        side.type = self.bind(ChoiceField(side.type_prop, LIMIT_TYPES, getattr(feature, side.type_prop),
+                                          self._choice_changed))
+        side.angle = self.bind(QuantityField(feature, side.angle_prop, self.session.set_property,
+                                             0.0, 360.0))
+        side.group.add_line(("Type", side.type.widget), ("Angle", side.angle.widget))
+        name = "UpToFace" + side.suffix
+        side.face_slot = broker.add_slot(name, self.face_filter())
+        side.face_slot.set_link(getattr(feature, name))
+        side.face_slot.on_pick = self._face_picked
+        side.face = ReferenceSelector(side.face_slot)
+        side.group.add_line(("Up to", side.face))
+        return side
+
     def _update_form(self):
         feature = self.feature
-        limit = feature.Type
-        self.limit_group.set_item_visible(self.angle.widget, limit in ("Angle", "TwoAngles"))
-        self.limit_group.set_item_visible(self.angle2.widget, limit == "TwoAngles")
-        self.limit_group.set_item_visible(self.face, limit == "UpToFace")
-        self.face_slot.set_enabled(limit == "UpToFace")
-        self.limit_group.set_item_visible(self.midplane.widget, limit == "Angle")
-        symmetric = limit == "Angle" and feature.Midplane
+        two_sides = feature.SideType == "Two sides"
+        for side in self.sides:
+            shown = two_sides or not side.suffix
+            limit = getattr(feature, side.type_prop)
+            side.group.setVisible(shown)
+            side.group.set_caption(("Second limit" if side.suffix else "First limit")
+                                   if two_sides else "Limit")
+            side.group.set_item_visible(side.angle.widget, limit == "Angle")
+            side.group.set_item_visible(side.face, limit == "UpToFace")
+            side.face_slot.set_enabled(shown and limit == "UpToFace")
+        symmetric = feature.SideType == "Symmetric"
         self.reversed.widget.setEnabled(not symmetric)
         self.reversed.widget.setToolTip("A symmetric revolution has no side to reverse." if symmetric
                                         else "Revolve the other way round.")
@@ -187,15 +211,11 @@ class RevolutionAdapter(pd.SketchBasedAdapter):
         self.axis_slot.set_enabled(self.axis_mode == "reference")
         self.session.relayout()
 
-    def _type_changed(self, name, value):
+    def _choice_changed(self, name, value):
         self.session.set_property(name, value)
         self._update_form()
         self.session.selection.arm_next()  # "Up to face" starts by picking the face
         self.session.validate()
-
-    def _check_changed(self, name, value):
-        self.session.set_property(name, value)
-        self._update_form()
 
     def _axis_changed(self, _name, mode):
         self._user_reversed = False  # a new axis: FreeCAD's suggestion applies again
@@ -210,7 +230,7 @@ class RevolutionAdapter(pd.SketchBasedAdapter):
         self.session.changed()
 
     def _face_picked(self, slot):
-        self.feature.UpToFace = slot.link_sub()
+        setattr(self.feature, slot.name, slot.link_sub())
         self.session.changed()
 
     def _profile_picked(self, slot):
@@ -235,15 +255,19 @@ class RevolutionAdapter(pd.SketchBasedAdapter):
             ok = False
         self.profile_group.message.show_message(" ".join(m for m in messages if m))
 
-        message = ""
-        if feature.Type == "Angle" and feature.Angle.Value <= 0:
-            message, ok = "The angle must be greater than zero.", False
-        elif feature.Type == "TwoAngles" and feature.Angle.Value + feature.Angle2.Value <= 0:
-            message, ok = "The angles cannot both be zero.", False
-        elif feature.Type == "UpToFace":
-            message = missing(self.face_slot, "An end face is required.")
-            ok &= bool(self.face_slot.picks)
-        self.limit_group.message.show_message(message)
+        shown = [side for side in self.sides if not side.group.isHidden()]
+        for side in shown:
+            limit, message = getattr(feature, side.type_prop), ""
+            if limit == "UpToFace":
+                message = missing(side.face_slot, "An end face is required.")
+                ok &= bool(side.face_slot.picks)
+            elif all(getattr(feature, s.type_prop) == "Angle" and getattr(feature, s.angle_prop).Value <= 0
+                     for s in shown):
+                message = ("The angles cannot both be zero." if len(shown) > 1
+                           else "The angle must be greater than zero.")
+                ok = False
+            side.group.message.show_message(message)
+        ok &= self.validate_start(session)
         if not ok:
             self.incomplete(session)
         return ok

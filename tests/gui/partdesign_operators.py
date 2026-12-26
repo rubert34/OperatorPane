@@ -90,6 +90,11 @@ def s_prepare():
 
 
 # ---------------------------------------------------------------------- Pocket
+def floors(o):
+    """Heights of the horizontal faces."""
+    return sorted({round(f.CenterOfMass.z, 3) for f in o.Shape.Faces if abs(f.normalAt(0, 0).z) > 0.99})
+
+
 def s_pocket_create():
     state["undo0"] = doc().UndoCount
     state["base_volume"] = volume("Base")
@@ -118,6 +123,49 @@ def s_pocket_through_all():
     check("pocket: through all cuts the whole thickness", near(volume("Pocket"), state["base_volume"] - 1000),
           volume("Pocket"))
     adapter().sides[0].type.choose("Length")
+    check("pocket: the start and the result are behind More",
+          adapter().start_group.isHidden() and not adapter().operation.widget.isVisible())
+    session().expand()
+    adapter().start_type.choose("Offset")
+    type_value(adapter().start_offset, "2 mm")
+
+
+def s_pocket_start_check():
+    pocket = obj("Pocket")
+    # starting 2 mm deeper in a 10 mm plate, the pocket leaves a skin at the top
+    check("pocket: starts at an offset from the profile", pocket.StartType == "Offset" and pocket.isValid()
+          and adapter().start_offset.widget.isVisible() and not adapter().start.isVisible()
+          and floors(pocket) == [0, 3, 8, 10],
+          [pocket.StartType, str(pocket.StartOffset), floors(pocket)])
+    shot("01b_pocket_more", host().dock)
+    adapter().start_type.choose("Reference")
+
+
+def s_pocket_start_pick():
+    check("pocket: a start face is asked for, OK disabled",
+          adapter().start.isVisible() and adapter().start_slot.armed and not button("ok").isEnabled())
+    pick("Base", top_face("Base"))
+
+
+def s_pocket_start_picked():
+    pocket = obj("Pocket")
+    check("pocket: starts at the picked face, plus the offset",
+          link(pocket.StartReference) == ("Base", [top_face("Base")]) and pocket.isValid()
+          and floors(pocket) == [0, 3, 8, 10], [link(pocket.StartReference), session().error])
+    adapter().start_type.choose("Profile plane")
+    adapter().operation.choose("Common")
+
+
+def s_pocket_common_check():
+    pocket = obj("Pocket")
+    check("pocket: keeps only the shared part", pocket.Operation == "Common" and pocket.isValid()
+          and near(volume("Pocket"), 100 * pocket.Length.Value), [pocket.Operation, volume("Pocket")])
+    adapter().operation.choose("Subtraction")
+
+
+def s_pocket_ok():
+    check("pocket: removes the material again",
+          near(volume("Pocket"), state["base_volume"] - 100 * obj("Pocket").Length.Value), volume("Pocket"))
     button("ok").click()
 
 
@@ -197,23 +245,47 @@ def s_rev_axis_check():
           and near(volume("Revolution"), state["before_rev"] + state["ring"], 0.5),
           [link(rev.ReferenceAxis), volume("Revolution"), session().error])
     adapter().axis_choice.choose("sketch-v")
-    adapter().type.choose("TwoAngles")
-    type_value(adapter().angle, "90 deg")
-    type_value(adapter().angle2, "90 deg")
+    adapter().side_type.choose("Two sides")
+    type_value(adapter().sides[0].angle, "90 deg")
+    type_value(adapter().sides[1].angle, "45 deg")
 
 
-def s_rev_two_angles_check():
-    check("revolution: two angles, a half turn in all",
-          adapter().angle2.widget.isVisible() and not adapter().midplane.widget.isVisible()
-          and near(volume("Revolution"), state["before_rev"] + state["ring"] / 2, 0.5), volume("Revolution"))
-    adapter().type.choose("Angle")
-    type_value(adapter().angle, "180 deg")
-    adapter().midplane.widget.click()
+def s_rev_two_sides_check():
+    check("revolution: two sides, 90 and 45 degrees",
+          adapter().sides[1].angle.widget.isVisible() and adapter().sides[1].group.caption() == "Second limit"
+          and near(volume("Revolution"), state["before_rev"] + state["ring"] * 135 / 360, 0.5), volume("Revolution"))
+    shot("02b_revolution_two_sides", host().dock)
+    type_value(adapter().sides[0].angle, "0 deg")
+    type_value(adapter().sides[1].angle, "0 deg")
+
+
+def s_rev_zero_check():
+    check("revolution: two zero angles are refused next to the field, OK disabled",
+          not button("ok").isEnabled() and "zero" in adapter().sides[0].group.message.text(),
+          adapter().sides[0].group.message.text())
+    adapter().side_type.choose("One side")
+    type_value(adapter().sides[0].angle, "90 deg")
+    session().expand()
+    adapter().start_type.choose("Offset")
+    type_value(adapter().start_offset, "90 deg")
+
+
+def s_rev_start_check():
+    rev = obj("Revolution")
+    box = rev.Shape.Solids[-1].BoundBox if len(rev.Shape.Solids) > 1 else rev.Shape.BoundBox
+    check("revolution: starts at an angle from the profile", rev.StartType == "Offset" and rev.isValid()
+          and near(rev.StartOffset.Value, 90)
+          and near(volume("Revolution"), state["before_rev"] + state["ring"] / 4, 0.5),
+          [str(rev.StartOffset), volume("Revolution"), [round(v, 2) for v in (box.XMin, box.XMax, box.YMin, box.YMax)]])
+    shot("02c_revolution_more", host().dock)
+    adapter().start_type.choose("Profile plane")
+    type_value(adapter().sides[0].angle, "180 deg")
+    adapter().side_type.choose("Symmetric")
 
 
 def s_rev_symmetric_check():
     check("revolution: symmetric to the profile, Reversed disabled",
-          obj("Revolution").Midplane and not adapter().reversed.widget.isEnabled()
+          obj("Revolution").SideType == "Symmetric" and not adapter().reversed.widget.isEnabled()
           and near(volume("Revolution"), state["before_rev"] + state["ring"] / 2, 0.5), volume("Revolution"))
     button("ok").click()
 
@@ -231,8 +303,8 @@ def s_rev_edit():
 
 def s_rev_edit_check():
     check("revolution: double-click opens the same pane with the stored values",
-          session_ok("edit", RevolutionAdapter) and adapter().midplane.value()
-          and near(adapter().angle.value().Value, 180))
+          session_ok("edit", RevolutionAdapter) and adapter().side_type.value() == "Symmetric"
+          and near(adapter().sides[0].angle.value().Value, 180))
     adapter().axis_choice.choose("sketch-h")
 
 
@@ -359,10 +431,11 @@ def classic(word, command, editor, *preselection):
 
 STEPS = (
     [s_prepare,
-     s_pocket_create, s_pocket_check, s_pocket_through_all, s_pocket_ok_check,
+     s_pocket_create, s_pocket_check, s_pocket_through_all, s_pocket_start_check, s_pocket_start_pick,
+     s_pocket_start_picked, s_pocket_common_check, s_pocket_ok, s_pocket_ok_check,
      s_pocket_edit, s_pocket_edit_check, s_pocket_edit_cancel, s_pocket_cancel_check,
      s_rev_create, s_rev_check, s_rev_body_axis, s_rev_pick_axis, s_rev_axis_check,
-     s_rev_two_angles_check, s_rev_symmetric_check, s_rev_ok_check,
+     s_rev_two_sides_check, s_rev_zero_check, s_rev_start_check, s_rev_symmetric_check, s_rev_ok_check,
      s_rev_edit, s_rev_edit_check, s_rev_edit_cancel, s_rev_cancel_check,
      s_fillet_create, s_fillet_check, s_fillet_removed_check, s_fillet_added_check,
      s_fillet_radius_check, s_fillet_ok, s_fillet_ok_check,

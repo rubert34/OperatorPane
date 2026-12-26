@@ -2,8 +2,8 @@
 <package format="1" xmlns="https://wiki.freecad.org/Package_Metadata">
   <name>OperatorPane</name>
   <description>Dense, purpose-designed operator panes for creating and editing features, in place of Task panels and the Property editor (prototype).</description>
-  <version>0.2.0</version>
-  <date>2026-10-31</date>
+  <version>0.3.0</version>
+  <date>2026-12-26</date>
   <maintainer email="rubert34@users.noreply.github.com">rubert34</maintainer>
   <license file="LICENSE">LGPL-2.1-or-later</license>
   <url type="repository" branch="main">https://github.com/rubert34/OperatorPane</url>
@@ -14,5 +14,5 @@
       <icon>resources/icons/OperatorPaneLab.svg</icon>
     </workbench>
   </content>
-  <freecadmin>1.1</freecadmin>
+  <freecadmin>26.3</freecadmin>
 </package>

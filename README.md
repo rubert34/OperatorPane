@@ -3,8 +3,8 @@
 An experiment in giving each FreeCAD command one compact, purpose-built
 **operator pane** in place of the Task panel + Property editor pair.
 Everything a feature has is in its pane, so the Property editor is not
-needed. The pane is about half the size of FreeCAD's own task panel for
-the same feature.
+needed. The pane takes about a third of the area of FreeCAD 26.3's own
+task panel for the same feature.
 
 The layout follows the dense dialogs of high-end CAD systems. Several
 items share a line where that saves room, option buttons can be icons,
@@ -15,7 +15,7 @@ This is a prototype for discussion, not a finished workbench.
 
 ## Before / after
 
-PartDesign Pad, editing an existing pad. FreeCAD 1.1.2's own task panel
+PartDesign Pad, editing an existing pad. FreeCAD 26.3's own task panel
 on the left, the operator pane on the right:
 
 ![Pad: FreeCAD's task panel and the operator pane](docs/screenshots/pad_1_edit.png)
@@ -75,12 +75,15 @@ Pocket 50 %, Revolution 56 %, Fillet 33 %.
   context menu.
 - The pane does not put the feature in FreeCAD's edit mode, so Undo
   and Delete stay enabled while it is open.
-- Tested on macOS with FreeCAD 1.1.2. The lifecycle tests also ran on the
-  Linux AppImage of 1.1.2; Windows is untested.
+- One operation at a time. FreeCAD 26.3 keeps one task panel per
+  document; while a pane is open in one document, the panes' commands
+  are disabled in the others.
+- Tested on macOS with FreeCAD 26.3. Linux and Windows are untested with
+  this version.
 
 ## Trying it
 
-Requires FreeCAD 1.1.
+Requires FreeCAD 26.3 or newer.
 
 1. Clone this repository into the `Mod` folder of FreeCAD's user data
    folder (type `App.getUserAppDataDir()` in the Python console to find
@@ -101,9 +104,10 @@ dev/launch.sh --suite
 
 The launcher runs FreeCAD with an isolated profile, so it never touches
 your normal FreeCAD settings. It expects
-`/Applications/FreeCAD 26.3.app`; set `FREECAD_APP` to use another one. See the comments at the top of `dev/launch.sh` for the other options,
-and [docs/environment.md](docs/environment.md) for the FreeCAD internals
-the code depends on.
+`/Applications/FreeCAD 26.3.app`; set `FREECAD_APP` to use another one.
+See the comments at the top of `dev/launch.sh` for the other options, and
+[docs/environment.md](docs/environment.md) for the FreeCAD internals the
+code depends on.
 
 ```
 addon/OperatorPane/       the add-on

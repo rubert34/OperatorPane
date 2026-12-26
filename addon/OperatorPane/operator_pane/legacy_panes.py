@@ -2,7 +2,7 @@
 
 The only module that knows how FreeCAD's built-in Tasks and Property surfaces are built
 (dock object names, widget class names, preference keys) and how Gui.Control arbitrates
-task dialogs. Everything here is version-sensitive; verified against FreeCAD 1.1.2
+task dialogs. Everything here is version-sensitive; verified against FreeCAD 26.3
 (Qt/PySide 6.8.3). See docs/environment.md.
 
 Contract while entered: the manager changes *visibility only* (never position, size or
@@ -86,6 +86,7 @@ class LegacyPaneManager(QtCore.QObject):
         self._sync_pending = False
         self._placeholder = None
         self._tasks_shown_before_operation = None
+        self._operation_doc = None     # name of the document our placeholder belongs to
         self.on_operation_lost = None  # callback: FreeCAD closed our placeholder itself
         self._poll = QtCore.QTimer(self)
         self._poll.setInterval(250)
@@ -134,26 +135,36 @@ class LegacyPaneManager(QtCore.QObject):
         }
 
     def legacy_dialog_active(self):
-        """A task dialog other than our own placeholder is open."""
-        return bool(Gui.Control.activeDialog()) and not self.operation_active
+        """A task dialog other than our own placeholder is open in the active document."""
+        ours = self.operation_active and self._operation_doc == self._active_doc()
+        return bool(Gui.Control.activeDialog()) and not ours
 
     # ------------------------------------------------------------------ operation in progress
     @property
     def operation_active(self):
-        # FreeCAD sets a Python panel's `form` to None when it destroys the dialog.
-        return (self._placeholder is not None and self._placeholder.form is not None
-                and bool(Gui.Control.activeDialog()))
+        # A task dialog belongs to a document: FreeCAD hides it while another document is
+        # active. It sets a Python panel's `form` to None when it destroys the dialog.
+        return self._placeholder is not None and self._placeholder.form is not None
 
-    def begin_operation(self, title, on_cancel):
-        """Make FreeCAD treat the Operator Pane as the active task dialog. Returns False if
-        another task dialog already owns the operation."""
-        if Gui.Control.activeDialog():
+    @staticmethod
+    def _active_doc():
+        return FreeCAD.ActiveDocument.Name if FreeCAD.ActiveDocument is not None else None
+
+    def _dialog_args(self):
+        """The document argument of Gui.Control's calls (none without a document)."""
+        return (Gui.getDocument(self._operation_doc),) if self._operation_doc else ()
+
+    def begin_operation(self, title, on_cancel, doc=None):
+        """Make FreeCAD treat the Operator Pane as the task dialog of `doc` (else of the
+        active document). Returns False if another task dialog already owns the operation."""
+        self._operation_doc = doc.Name if doc is not None else self._active_doc()
+        if Gui.Control.activeDialog(*self._dialog_args()):
             return False
         dock = self.tasks_dock()
         shown_before = dock is not None and not dock.isHidden()
         panel = _OperationPlaceholder(title, on_cancel)
         try:
-            Gui.Control.showDialog(panel)
+            Gui.Control.showDialog(panel, *self._dialog_args())
         except RuntimeError:
             return False
         self._placeholder = panel
@@ -168,8 +179,8 @@ class LegacyPaneManager(QtCore.QObject):
         panel, self._placeholder = self._placeholder, None
         if panel is None:
             return
-        if panel.form is not None and not panel.rejecting and Gui.Control.activeDialog():
-            Gui.Control.closeDialog()
+        if panel.form is not None and not panel.rejecting:
+            Gui.Control.closeDialog(*self._dialog_args())
         if not self.active:
             self._poll.stop()
             self._set_shown(self.tasks_dock(), bool(self._tasks_shown_before_operation))

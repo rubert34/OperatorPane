@@ -11,9 +11,11 @@ Layout, after CATIA's Pad dialog, in lines of as many items as suit them:
   -- Second limit --  the same, for two sides
   -- Direction --     behind More (as in CATIA): Along [normal] [edge] [vector] (icons),
                       then the edge or X Y Z, and "length along the normal"
-  -- Options --       behind More: what FreeCAD leaves to the Property editor
-The direction opens by itself when the feature has one other than the profile normal, or
-when an input is missing there.
+  -- Start --         behind More: From [Profile v]  Offset [0 mm], or a face
+  -- Options --       behind More: what FreeCAD leaves to the Property editor; for a pocket,
+                      whether it removes the material or keeps only the shared part
+The part behind More opens by itself when the feature uses it, or when an input is missing
+there.
 
 Form topology (what is shown depends on the choices, as in FreeCAD's own dialogs):
   Sides      One side | Two sides (second limit group) | Symmetric (Reversed disabled)
@@ -100,6 +102,7 @@ class ExtrudeAdapter(pd.SketchBasedAdapter):
         group.add_line(self.along_normal.widget)
         self.more_groups.append(group)
         group.hide()  # behind More
+        self.add_start(form)
         self.add_options(form)
 
         broker.ownerChanged.connect(self.selection_owner_changed)
@@ -131,7 +134,7 @@ class ExtrudeAdapter(pd.SketchBasedAdapter):
         return side
 
     def needs_more(self):
-        return self.direction_mode != "normal"
+        return super().needs_more() or self.direction_mode != "normal"
 
     # ------------------------------------------------------------------ form topology
     def _update_form(self):
@@ -239,6 +242,7 @@ class ExtrudeAdapter(pd.SketchBasedAdapter):
 
         if message and self.direction_group.isHidden():
             session.expand()  # a gap behind More must not go unseen
+        ok &= self.validate_start(session)
         if not ok:
             self.incomplete(session)  # never show a stale result for invalid input
         return ok

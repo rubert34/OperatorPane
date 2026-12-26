@@ -81,9 +81,22 @@ def _dismiss_modal():
     modal.reject() if isinstance(modal, QtWidgets.QDialog) else modal.close()
 
 
+def _ignore_real_mouse():
+    """The user keeps working while tests run: their pointer passing over the 3D view would
+    change its highlighting (and clear a hint a test is about to read). The tests' own
+    clicks are sent to the widgets directly."""
+    window = Gui.getMainWindow().windowHandle()
+    if window is not None:
+        window.setFlag(QtCore.Qt.WindowTransparentForInput, True)
+    results["facts"]["real_mouse_ignored"] = bool(
+        window is not None and window.flags() & QtCore.Qt.WindowTransparentForInput)
+
+
 def run(test_name, steps, trace=None, force_quit=False):
     """Run `steps` (callables) STEP_DELAY_MS apart, starting 2 s after the event loop."""
     _test["name"] = test_name
+    if QUIT or force_quit:  # an unattended run
+        _ignore_real_mouse()
     iterator = iter(steps)
     watchdog = QtCore.QTimer(QtWidgets.QApplication.instance())
     watchdog.timeout.connect(_dismiss_modal)
