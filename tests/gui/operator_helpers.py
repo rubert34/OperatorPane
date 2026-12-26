@@ -12,7 +12,7 @@ import FreeCADGui as Gui
 import Part
 from PySide import QtCore, QtGui, QtWidgets
 
-from harness import state
+from harness import check, state
 from operator_pane import runtime
 
 DOC = None
@@ -186,6 +186,26 @@ def classic_panel_size():
             area = area.united(QtCore.QRect(box.mapTo(dock, QtCore.QPoint(0, 0)), box.size()))
     buttons = dock.findChild(QtWidgets.QDialogButtonBox)
     return [area.width(), area.height() + (buttons.height() if buttons else 0)]
+
+
+def check_text_size(word):
+    """All text of the open pane has the form's size (macOS gives labels, fields and buttons
+    fonts of their own, which an inherited one does not replace), and fields hold it."""
+    from operator_pane.widgets import FONT_SCALE, field_height
+
+    kinds = (QtWidgets.QLabel, QtWidgets.QAbstractButton, QtWidgets.QAbstractSpinBox,
+             QtWidgets.QComboBox, QtWidgets.QLineEdit)
+    wanted = QtWidgets.QApplication.font().pointSizeF() * FONT_SCALE
+    shown = [w for w in host().dock.widget().findChildren(QtWidgets.QWidget)
+             if isinstance(w, kinds) and w.isVisible() and not isinstance(w, QtWidgets.QToolButton)]
+    wrong = [[type(w).__name__, w.objectName(), w.font().pointSizeF()] for w in shown
+             if abs(w.font().pointSizeF() - wanted) > 0.1]
+    check(word + ": every text in the pane has the pane's size", shown and not wrong, [wanted, wrong])
+    fields = [w for w in shown if isinstance(w, (QtWidgets.QAbstractSpinBox, QtWidgets.QComboBox))]
+    heights = sorted({w.height() for w in fields})
+    check(word + ": fields are one height, and tall enough for their text",
+          heights in ([], [field_height()])
+          and all(w.height() >= QtGui.QFontMetrics(w.font()).height() + 2 for w in fields), heights)
 
 
 def _canon(value):

@@ -45,6 +45,7 @@ def coverage_check(word):
 
 def remember_size(word):
     state[word + "_pane"] = [host().dock.width(), host().dock.height()]
+    check_text_size(word)
 
 
 def size_check(word):

@@ -19,7 +19,7 @@ from typing import Optional
 
 from PySide import QtCore, QtGui, QtWidgets
 
-from .widgets import pane_colors
+from .widgets import font_rule, pane_colors
 
 VIEW_INSET = 10  # gap between a floating pane and the corner of the 3D view
 
@@ -79,7 +79,7 @@ class OperatorPaneHost(QtCore.QObject):
         self._footer = QtWidgets.QWidget()
         self._footer.setObjectName("OperatorPaneFooter")
         # Compact buttons: the theme's 80 px minimum would set the pane's width on its own.
-        self._footer.setStyleSheet("QPushButton { min-width: 0px; padding: 2px 10px; }")
+        self._footer.setStyleSheet(font_rule() + "QPushButton { min-width: 0px; padding: 2px 10px; }")
         footer_layout = QtWidgets.QHBoxLayout(self._footer)
         footer_layout.setContentsMargins(9, 6, 9, 9)
         footer_layout.setSpacing(6)

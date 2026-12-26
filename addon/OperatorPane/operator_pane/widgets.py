@@ -5,9 +5,8 @@ many items as suits it: one wide selection field, a choice and two values, three
 buttons and a check box. Every item keeps its natural width; only selection fields
 stretch, to show long names. So the composition is free rather than a grid, and only the
 first field of each line starts on a common edge (the lead labels share one width).
-Controls keep their natural height, lines are 3 px apart and groups 8 px; a group caption
-shares its line with a rule. The form's font is slightly smaller than the application's
-(FONT_SCALE).
+Fields are one line of text high (field_height), lines are 5 px apart and groups 12 px. The
+form's font is smaller than the application's (FONT_SCALE), the footer's too.
 
 Semantic roles (6.1): labels and captions sit on the pane's substrate, a mid tone; every
 control that holds a value (number, choice, reference) is a well at the extreme tone,
@@ -31,13 +30,13 @@ GROUP_SPACING = 12    # between semantic groups
 ITEM_SPACING = 14     # between the items of one line
 LABEL_SPACING = 4     # between a label and its field
 OUTER_MARGIN = 9
-FONT_SCALE = 0.95
+FONT_SCALE = 0.88     # of the application's font: 13 becomes 11.4
 MUTED = 0.42          # secondary text: this far from the text colour towards the background
 SURFACE_LIFT = 0.075  # dark themes: the pane is this much lighter than the theme's background
 WELL_DEPTH = 0.2      # dark themes: value fields are this much darker than the theme's background
 ACCENT_PARAM = ("User parameter:BaseApp/Preferences/Themes", "ThemeAccentColor1")
 ICON_DIR = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "resources", "icons")
-ICON_SIZE = 20
+ICON_SIZE = 18
 QUANTITY_SAMPLE = "-00000.00 mm"  # what a quantity field is sized for
 ERROR_COLOR = "#d0443e"
 
@@ -123,8 +122,26 @@ def themed_icon(name, size=ICON_SIZE):
 
 def form_font():
     font = QtWidgets.QApplication.font()
-    font.setPointSizeF(font.pointSizeF() * FONT_SCALE)
+    if font.pointSizeF() > 0:
+        font.setPointSizeF(font.pointSizeF() * FONT_SCALE)
+    else:  # sized in pixels
+        font.setPixelSize(max(1, round(font.pixelSize() * FONT_SCALE)))
     return font
+
+
+def field_height():
+    """Every field is one line of the form's text high, plus the same padding and outline."""
+    return QtGui.QFontMetrics(form_font()).height() + 6
+
+
+def font_rule():
+    """Style sheet rule giving every text of a pane the form's font size. Setting the font on
+    the parent is not enough: macOS gives labels, fields and buttons fonts of their own,
+    which win over an inherited one."""
+    font = form_font()
+    size = "%.2fpt" % font.pointSizeF() if font.pointSizeF() > 0 else "%dpx" % font.pixelSize()
+    return ("QLabel, QCheckBox, QRadioButton, QPushButton, QAbstractSpinBox, QComboBox, QLineEdit,"
+            " QAbstractItemView { font-size: %s; }" % size)
 
 
 def _grows(widget):
@@ -141,6 +158,7 @@ class OperatorForm(QtWidgets.QWidget):
         self.setFont(form_font())
         c = pane_colors(self)
         self.setStyleSheet(
+            font_rule() +
             "#OperatorForm { background: transparent; }"
             "QLabel#OperatorLabel, QLabel#OperatorGroupCaption { color: %(m)s; }"
             "QRadioButton, QCheckBox { color: %(m)s; }"
@@ -150,7 +168,10 @@ class OperatorForm(QtWidgets.QWidget):
             # keeps the geometry when focus colours it)
             "QAbstractSpinBox, QComboBox, QLineEdit#OperatorText { background: %(f)s; color: %(t)s;"
             " border: 1px solid %(f)s; border-radius: 3px; }"
+            # as tall as their text, not the theme's minimum
+            "QAbstractSpinBox, QComboBox, QLineEdit#OperatorText { min-height: %(l)dpx; max-height: %(l)dpx; }"
             "QAbstractSpinBox { padding: 1px 2px; }"
+            "Gui--QuantitySpinBox { padding: 0px 2px 2px 2px; }"  # its text sits a little low
             "QComboBox { padding: 1px 18px 1px 6px; }"
             "QLineEdit#OperatorText { padding: 1px 4px; }"
             "QAbstractSpinBox > QLineEdit { background: transparent; border: none; }"
@@ -164,7 +185,7 @@ class OperatorForm(QtWidgets.QWidget):
             " background: transparent; }"
             "QToolButton#OperatorChoice:checked { background: %(f)s; }"
             "QToolButton#OperatorChoice:hover:!checked { background: %(h)s; }"
-            % {"h": _blend(c.field, c.substrate, 0.6).name(), "m": c.muted.name(), "t": c.text.name(), "f": c.field.name(), "a": c.accent.name()})
+            % {"l": field_height() - 4, "h": _blend(c.field, c.substrate, 0.6).name(), "m": c.muted.name(), "t": c.text.name(), "f": c.field.name(), "a": c.accent.name()})
         layout = QtWidgets.QHBoxLayout(self)
         layout.setContentsMargins(OUTER_MARGIN, OUTER_MARGIN, OUTER_MARGIN, OUTER_MARGIN)
         layout.setSpacing(ITEM_SPACING + 4)
@@ -307,12 +328,26 @@ class OutputValue(QtWidgets.QLabel):
         self.setTextInteractionFlags(QtCore.Qt.TextSelectableByMouse)
 
 
+def _quantity_spin_box():
+    """A new Gui::QuantitySpinBox. Code that lists every widget of the window (another add-on,
+    a test) leaves Python handles to fields FreeCAD has deleted since; a new field created at
+    the same address in memory is then given the dead handle. The next one lives elsewhere."""
+    for _attempt in range(20):
+        widget = Gui.UiLoader().createWidget("Gui::QuantitySpinBox")
+        try:
+            widget.objectName()
+        except RuntimeError:
+            continue
+        return widget
+    raise RuntimeError("FreeCAD gives no usable quantity field")
+
+
 class QuantityField:
     """Unit- and expression-aware input (Gui::QuantitySpinBox) bound to one property."""
 
     def __init__(self, obj, name, on_change, minimum=0.0, maximum=1e9):
         self.name = name
-        self.widget = Gui.UiLoader().createWidget("Gui::QuantitySpinBox")
+        self.widget = _quantity_spin_box()
         self.widget.setObjectName("field_" + name)
         # Sized for usual values (its own size hint is for the 1e9 maximum); room for
         # the expression button and the arrows.
@@ -563,6 +598,7 @@ class ReferenceSelector(QtWidgets.QWidget):
         line.setContentsMargins(0, 0, 0, 0)
         line.setSpacing(2)
         self.field = QtWidgets.QPushButton()
+        self.field.setFixedHeight(field_height())
         self.field.setObjectName("ReferenceField")
         self.field.setCheckable(True)
         self.field.setSizePolicy(QtWidgets.QSizePolicy.Ignored, QtWidgets.QSizePolicy.Fixed)
@@ -622,7 +658,7 @@ class ReferenceSelector(QtWidgets.QWidget):
 
     def line_height(self):
         """Height of the field line (the guidance note goes under it)."""
-        return self.field.sizeHint().height()
+        return field_height()
 
     def _fit_text(self):
         """Show the text, shortened with an ellipsis if the field is too narrow for it."""

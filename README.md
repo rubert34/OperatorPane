@@ -38,8 +38,9 @@ Close-ups of the panels, both at the same scale (Pad, Revolution, Pad
 More pairs (Pocket, Fillet, dark and light) are in
 [docs/screenshots](docs/screenshots).
 
-Area of the collapsed pane against FreeCAD 26.3's own panel: Pad 33 %,
-Pocket 31 %, Revolution 33 %, Fillet 19 %.
+Area of the collapsed pane against FreeCAD 26.3's own panel: Pad 26 %,
+Pocket 25 %, Revolution 28 %, Fillet 17 %. The pane's text is a little
+smaller than FreeCAD's (88 %).
 
 ## What works
 

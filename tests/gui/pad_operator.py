@@ -99,6 +99,7 @@ def s_create_check():
           not uncovered, uncovered)
     dock = host().dock
     state["pane_size"] = [dock.width(), dock.height()]
+    check_text_size("pad")
     check("compact: the pane floats, sized to its content (no scroll bar)",
           dock.isFloating() and not host()._scroll.verticalScrollBar().isVisible(), state["pane_size"])
     check("compact: the direction waits behind More",
