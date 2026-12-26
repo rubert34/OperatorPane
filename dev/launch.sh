@@ -9,6 +9,8 @@
 #                                                    exit status 1 if anything failed
 #   dev/launch.sh --no-gsd        interactive launch without the GenSurf workbench
 #   dev/launch.sh --theme light   use a profile started in FreeCAD's Light (or dark, classic) theme
+#   dev/launch.sh --nxt           the Nxt add-on (dev/external/FreeCAD-Nxt) instead of Operator Pane
+#   dev/launch.sh --open FILE     open this model
 #
 # Interactive launches also load GenSurf from "FreeCAD GSD/GenSurf" next to this project (FREECAD_GSD overrides);
 # the test suite does not, to keep test runs independent of it.
@@ -24,10 +26,11 @@ FREECAD="$APP/Contents/MacOS/FreeCAD"
 PY="$APP/Contents/Resources/bin/python"
 ADDON="$PROJECT/addon/OperatorPane"
 GSD="${FREECAD_GSD:-$(dirname "$PROJECT")/FreeCAD GSD/GenSurf}"
+NXT="$DEV/external/FreeCAD-Nxt"
 LOGS="$DEV/logs"
 TEST_TIMEOUT="${OPERATOR_PANE_TEST_TIMEOUT:-240}"  # seconds before a hung test run is stopped
 
-MODE=stock; RESET=0; TEST=""; PHASE=main; QUIT=0; SUITE=0; USE_GSD=1; THEME=""
+MODE=stock; RESET=0; TEST=""; PHASE=main; QUIT=0; SUITE=0; USE_GSD=1; USE_NXT=0; THEME=""; OPEN=()
 while [ $# -gt 0 ]; do
     case "$1" in
         --skin) MODE=skin ;;
@@ -37,8 +40,10 @@ while [ $# -gt 0 ]; do
         --quit) QUIT=1 ;;
         --suite) SUITE=1 ;;
         --no-gsd) USE_GSD=0 ;;
+        --nxt) USE_NXT=1; MODE=nxt ;;
+        --open) OPEN=("$2"); shift ;;
         --theme) THEME="$2"; MODE="theme-$2"; shift ;;
-        -h|--help) sed -n '2,17p' "$0"; exit 0 ;;
+        -h|--help) awk 'NR > 1 { if (!/^#/) exit; print }' "$0"; exit 0 ;;
         *) echo "unknown option: $1" >&2; exit 2 ;;
     esac
     shift
@@ -47,6 +52,7 @@ done
 [ -x "$FREECAD" ] || { echo "FreeCAD not found: $FREECAD (set FREECAD_APP)" >&2; exit 1; }
 PROFILE="$DEV/profiles/$MODE"
 TEMP="${TMPDIR:-/tmp}/freecad-operator-pane-$MODE"
+OURS=(-M "$ADDON"); [ "$USE_NXT" = 1 ] && OURS=()
 
 seed_skin_profile() {
     local cfg data
@@ -78,13 +84,18 @@ prepare_profile() {
         [ "$MODE" = skin ] && seed_skin_profile
         [ -n "$THEME" ] && seed_theme_profile
     fi
+    if [ "$USE_NXT" = 1 ]; then  # installed in this profile only, as the Addon Manager would
+        [ -f "$NXT/package.xml" ] || { echo "Nxt not found: $NXT" >&2; exit 1; }
+        mkdir -p "$PROFILE/Mod"
+        [ -e "$PROFILE/Mod/FreeCAD-Nxt" ] || ln -s "$NXT" "$PROFILE/Mod/FreeCAD-Nxt"
+    fi
     mkdir -p "$TEMP" "$LOGS"
 }
 
 run_freecad() {  # extra args are passed to FreeCAD
     FREECAD_USER_HOME="$PROFILE" FREECAD_USER_TEMP="$TEMP" \
     PYTHONPYCACHEPREFIX="$TEMP/pycache" OPERATOR_PANE_LOG_DIR="$LOGS" \
-        "$FREECAD" -M "$ADDON" "$@"
+        "$FREECAD" ${OURS[@]+"${OURS[@]}"} "$@"
 }
 
 kill_tree() {  # pid: stop a process and its descendants
@@ -162,5 +173,5 @@ if [ -n "$TEST" ]; then
 else
     exec env FREECAD_USER_HOME="$PROFILE" FREECAD_USER_TEMP="$TEMP" \
         PYTHONPYCACHEPREFIX="$TEMP/pycache" OPERATOR_PANE_LOG_DIR="$LOGS" \
-        "$FREECAD" -M "$ADDON" ${EXTRA[@]+"${EXTRA[@]}"}
+        "$FREECAD" ${OURS[@]+"${OURS[@]}"} ${EXTRA[@]+"${EXTRA[@]}"} ${OPEN[@]+"${OPEN[@]}"}
 fi

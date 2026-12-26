@@ -20,6 +20,7 @@ First verified on FreeCAD 1.1.2 (Mac, 2026-10-14; the lifecycle part also on its
   - The exit status is 1 if a check failed, a run left no results, or FreeCAD had to be stopped.
   - A run that has not quit after 240 s is stopped (`OPERATOR_PANE_TEST_TIMEOUT` changes the limit).
 - `dev/launch.sh --theme light` (or `dark`, `classic`) starts from a fresh profile seeded with FreeCAD's own theme pack (`share/Gui/PreferencePacks/<theme>/<theme>.cfg`, read from the bundle). FreeCAD has no Python call to switch theme while running.
+- `dev/Launch FreeCAD with Nxt.command` (or `dev/launch.sh --nxt [--open FILE]`) opens the Nxt add-on instead of Operator Pane, in a profile of its own (`dev/profiles/nxt`), to compare the two. Nxt is not part of this repository: clone it into `dev/external/FreeCAD-Nxt` first.
 - `dev/launch.sh --no-gsd [--theme light] --test dev/compare_panes.py --quit` regenerates the legacy-versus-pane screenshots in `docs/screenshots/`. macOS only:
   - It captures the real window with `screencapture`, because Qt's own grab leaves the 3D view empty.
   - The floating pane is a separate tool window, which macOS hides while FreeCAD is not the active application. It is therefore painted in from its own rendering.

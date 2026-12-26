@@ -3,6 +3,8 @@ PROJECT_HANDOFF.md
 # Disposable: dev profiles, test logs and screenshots of the last run
 dev/profiles/
 dev/logs/
+# Other people's add-ons, downloaded to compare with
+dev/external/
 __pycache__/
 *.pyc
 .DS_Store
