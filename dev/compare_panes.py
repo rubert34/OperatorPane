@@ -137,11 +137,13 @@ def capture_panel(name, widget):
 
 
 def compose(name, legacy, pane, width):
-    """Legacy on the left, pane on the right, each under its title."""
+    """Legacy on the left, pane on the right, each under its title. Both are shrunk by the
+    same factor (the wider one to `width`), so the picture shows their real proportions."""
     gap, bar = 24, 56
     images = [QtGui.QImage(os.path.join(TMP, part + ".png")) for part in (legacy, pane)]
-    images = [image.scaledToWidth(width, QtCore.Qt.SmoothTransformation) if image.width() > width
-              else image for image in images]
+    factor = min(1.0, width / max(image.width() for image in images))
+    images = [image.scaledToWidth(round(image.width() * factor), QtCore.Qt.SmoothTransformation)
+              for image in images]
     canvas = QtGui.QImage(images[0].width() + images[1].width() + 3 * gap,
                           max(image.height() for image in images) + bar + gap,
                           QtGui.QImage.Format_RGB32)

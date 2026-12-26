@@ -27,8 +27,8 @@ on the left, the operator pane on the right:
 
 ![Pad: FreeCAD's task panel and the operator pane](docs/screenshots/pad_1_edit.png)
 
-Close-ups of the panels (Pad, Revolution, Pad "up to face" in the Light
-theme):
+Close-ups of the panels, both at the same scale (Pad, Revolution, Pad
+"up to face" in the Light theme):
 
 ![Pad panels](docs/screenshots/pad_4_panels_edit.png)
 ![Revolution panels](docs/screenshots/revolution_panels.png)
