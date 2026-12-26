@@ -1,20 +1,20 @@
 """Shared operator widgets and the density grammar (handoff sections 6.2, 6.4 and 9).
 
-Density, after CATIA's operator dialogs. The form is as small as its content and is
-built from lines, each holding as many items as suits it: one wide selection field, a
-choice and two values, three option buttons and a check box. Every item keeps its
-natural width; only selection fields stretch, to show long names. So the composition is
-free rather than a grid, and only the first field of each line starts on a common edge
-(the lead labels share one width). Controls keep their natural height, lines are 3 px
-apart and groups 8 px; a group caption shares its line with a rule. The form's font is
-slightly smaller than the application's (FONT_SCALE), as in CATIA.
+Density: the form is as small as its content and is built from lines, each holding as
+many items as suits it: one wide selection field, a choice and two values, three option
+buttons and a check box. Every item keeps its natural width; only selection fields
+stretch, to show long names. So the composition is free rather than a grid, and only the
+first field of each line starts on a common edge (the lead labels share one width).
+Controls keep their natural height, lines are 3 px apart and groups 8 px; a group caption
+shares its line with a rule. The form's font is slightly smaller than the application's
+(FONT_SCALE).
 
 Semantic roles (6.1): labels and captions sit on the pane's substrate, a mid tone; every
 control that holds a value (number, choice, reference) is a well at the extreme tone,
-darker than the substrate in a dark theme and white in a light one, as CATIA's white
-fields on beige; buttons stay buttons. Read-only outputs are plain text; errors sit next to
-the group they concern. All colours are derived from the active theme (pane_colors), so
-light, dark and custom themes keep the same relationships.
+darker than the substrate in a dark theme and white in a light one; buttons stay buttons.
+Read-only outputs are plain text; errors sit next to the group they concern. All colours
+are derived from the active theme (pane_colors), so light, dark and custom themes keep the
+same relationships.
 
 Fields are bound to one property of the session's object. A user edit is forwarded to
 `on_change(name, value)` (normally session.set_property), which writes the property.
@@ -369,8 +369,8 @@ class ChoiceField:
 
 
 class ChoiceButtons:
-    """A few exclusive options on one line, all visible, one click to change (CATIA's
-    "None / Tangency / Curvature", or its rows of icons). With `icons` ({value: icon name})
+    """A few exclusive options on one line, all visible, one click to change (such
+    as "None / Tangent / Curvature", or a row of icons). With `icons` ({value: icon name})
     each option is an icon, its label the tooltip, the chosen one in a well. Same interface
     as ChoiceField."""
 
@@ -640,7 +640,7 @@ class ReferenceSelector(QtWidgets.QWidget):
 
 
 class ReferenceList(QtWidgets.QWidget):
-    """A field for many references with the list under it (CATIA's "Object(s) to fillet"):
+    """A field for many references with the list under it (the edges to fillet, say):
     the field arms picking and sums up ("Pad: 5 edges"); each reference has its own row with
     a cross to remove it, and hovering a row highlights that element in the 3D view. The
     list shows up to MAX_ROWS rows and scrolls beyond."""

@@ -5,10 +5,10 @@ Cancel); the operator's title is the window title, so no row is spent on it. The
 owns no document logic: button presses are forwarded to the handler passed to open() (an
 operator session), which decides whether and when to close().
 
-Like CATIA's operator dialogs, a compact profile (width None) makes the pane as small as
-its content: it floats over the top-right corner of the 3D view and refits whenever the
-form changes shape, keeping its right edge in place. The user can still dock it; the host
-remembers that, and where it was, per operator.
+A compact profile (width None) makes the pane as small as its content: it floats over the
+top-right corner of the 3D view and refits whenever the form changes shape, keeping its
+right edge in place. The user can still dock it; the host remembers that, and where it
+was, per operator.
 
 While it is open the host holds FreeCAD's "operation in progress" claim (see
 LegacyPaneManager.begin_operation), so other commands and task dialogs stay out.

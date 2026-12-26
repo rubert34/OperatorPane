@@ -2,14 +2,14 @@
 or two sides, along a direction. The same form creates a feature and recalls it; Pad and
 Pocket differ only in their limit types and words.
 
-Layout, after CATIA's Pad dialog, in lines of as many items as suit them:
+Layout, in lines of as many items as suit them:
   Profile [selection .................................... x]
   Sides  [one] [two] [symmetric]  (icons)    [ ] Reversed
   -- Limit ----------------------------------------------------
   Type [Dimension v]   Length [25 mm]       (or Offset, for the "up to" types)
   Taper [0 deg]                             (or Up to [face / faces ...... x])
   -- Second limit --  the same, for two sides
-  -- Direction --     behind More (as in CATIA): Along [normal] [edge] [vector] (icons),
+  -- Direction --     behind More: Along [normal] [edge] [vector] (icons),
                       then the edge or X Y Z, and "length along the normal"
   -- Start --         behind More: From [Profile v]  Offset [0 mm], or a face
   -- Options --       behind More: what FreeCAD leaves to the Property editor; for a pocket,
